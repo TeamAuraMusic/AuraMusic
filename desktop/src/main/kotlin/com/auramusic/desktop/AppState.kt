@@ -1,0 +1,167 @@
+package com.auramusic.desktop
+
+import com.auramusic.desktop.data.MusicRepository
+import com.auramusic.desktop.data.PlayerController
+import com.auramusic.desktop.domain.AppSettings
+import com.auramusic.desktop.domain.SearchFilter
+import com.auramusic.desktop.navigation.NavController
+import com.auramusic.innertube.models.SongItem
+import com.auramusic.innertube.models.YTItem
+import com.auramusic.innertube.pages.HomePage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * Root state holder for the AuraMusic Desktop app.
+ *
+ * Every screen receives this via LocalAppState.  It owns:
+ *  - [nav]    – screen routing
+ *  - [player] – playback + queue
+ *  - [music]  – InnerTube browsing / search
+ *  - Settings and cross-cutting UI state.
+ */
+class AppState {
+    val nav    = NavController()
+    val player = PlayerController()
+    val music  = MusicRepository()
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    // ── Settings ──────────────────────────────────────────────────────────────
+
+    private val _settings = MutableStateFlow(AppSettings())
+    val settings: StateFlow<AppSettings> = _settings.asStateFlow()
+
+    fun updateSettings(update: (AppSettings) -> AppSettings) {
+        _settings.value = update(_settings.value)
+    }
+
+    // ── Home ──────────────────────────────────────────────────────────────────
+
+    private val _homeSections  = MutableStateFlow<List<HomePage.Section>>(emptyList())
+    val homeSections: StateFlow<List<HomePage.Section>> = _homeSections.asStateFlow()
+
+    private val _homeLoading = MutableStateFlow(false)
+    val homeLoading: StateFlow<Boolean> = _homeLoading.asStateFlow()
+
+    private val _homeError = MutableStateFlow<String?>(null)
+    val homeError: StateFlow<String?> = _homeError.asStateFlow()
+
+    fun loadHome() {
+        if (_homeLoading.value) return
+        _homeLoading.value = true
+        _homeError.value = null
+        scope.launch {
+            music.getHomeSections()
+                .onSuccess { _homeSections.value = it }
+                .onFailure { _homeError.value = "Could not load home: ${it.message}" }
+            _homeLoading.value = false
+        }
+    }
+
+    // ── Search ────────────────────────────────────────────────────────────────
+
+    private val _searchQuery   = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    private val _searchFilter  = MutableStateFlow(SearchFilter.SONGS)
+    val searchFilter: StateFlow<SearchFilter> = _searchFilter.asStateFlow()
+
+    private val _searchResults = MutableStateFlow<List<YTItem>>(emptyList())
+    val searchResults: StateFlow<List<YTItem>> = _searchResults.asStateFlow()
+
+    private val _searchLoading = MutableStateFlow(false)
+    val searchLoading: StateFlow<Boolean> = _searchLoading.asStateFlow()
+
+    private val _searchError   = MutableStateFlow<String?>(null)
+    val searchError: StateFlow<String?> = _searchError.asStateFlow()
+
+    private val _suggestions   = MutableStateFlow<List<String>>(emptyList())
+    val suggestions: StateFlow<List<String>> = _suggestions.asStateFlow()
+
+    fun onSearchQueryChange(value: String) {
+        _searchQuery.value = value
+        if (value.length >= 2) loadSuggestions(value)
+        else _suggestions.value = emptyList()
+    }
+
+    fun setSearchFilter(filter: SearchFilter) {
+        _searchFilter.value = filter
+        val q = _searchQuery.value.trim()
+        if (q.isNotEmpty()) search(q)
+    }
+
+    fun search(query: String = _searchQuery.value.trim()) {
+        if (query.isEmpty()) return
+        _searchQuery.value = query
+        _searchLoading.value = true
+        _searchError.value = null
+        _suggestions.value = emptyList()
+        scope.launch {
+            music.search(query, _searchFilter.value)
+                .onSuccess { _searchResults.value = it }
+                .onFailure { _searchError.value = "Search failed: ${it.message}" }
+            _searchLoading.value = false
+        }
+    }
+
+    private fun loadSuggestions(query: String) {
+        scope.launch {
+            music.searchSuggestions(query)
+                .onSuccess { _suggestions.value = it }
+                .onFailure { /* non-critical */ }
+        }
+    }
+
+    // ── Library (session-only; no Room on desktop yet) ────────────────────────
+
+    private val _likedSongIds = MutableStateFlow<Set<String>>(emptySet())
+    val likedSongIds: StateFlow<Set<String>> = _likedSongIds.asStateFlow()
+
+    fun toggleLike(song: SongItem) {
+        val set = _likedSongIds.value
+        _likedSongIds.value = if (song.id in set) set - song.id else set + song.id
+    }
+
+    fun isLiked(songId: String): Boolean = songId in _likedSongIds.value
+
+    // ── Queue panel visibility ────────────────────────────────────────────────
+
+    private val _queuePanelOpen = MutableStateFlow(false)
+    val queuePanelOpen: StateFlow<Boolean> = _queuePanelOpen.asStateFlow()
+
+    fun toggleQueuePanel() { _queuePanelOpen.value = !_queuePanelOpen.value }
+    fun closeQueuePanel()  { _queuePanelOpen.value = false }
+
+    // ── Convenience ───────────────────────────────────────────────────────────
+
+    /** Add to queue then start playing if nothing is currently loaded. */
+    fun playSong(song: SongItem) {
+        val q = player.queue
+        q.addToQueue(song)
+        val item = q.queue.value.lastOrNull() ?: return
+        // If nothing is playing yet, start this track immediately
+        if (!player.playerState.value.hasTrack) {
+            q.setCurrent(item.queueId)
+            player.playQueueItem(item)
+        }
+    }
+
+    /** Replace queue entirely and start from startIndex. */
+    fun playAll(songs: List<SongItem>, startIndex: Int = 0) {
+        player.playAll(songs, startIndex)
+    }
+
+    // ── Lifecycle ─────────────────────────────────────────────────────────────
+
+    fun close() {
+        player.close()
+        scope.cancel()
+    }
+}

@@ -178,6 +178,12 @@ class MpvPlayer {
             .onFailure { _error.value = it.message }
     }
 
+    fun seekTo(seconds: Double) {
+        val handle = ctx ?: return
+        runCatching { command(handle, "seek", seconds.toString(), "absolute") }
+            .onFailure { _error.value = it.message }
+    }
+
     fun setVolume(percent: Int) {
         val handle = ctx ?: return
         runCatching { setProperty(handle, "volume", percent.coerceIn(0, 100).toString()) }

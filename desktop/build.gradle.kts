@@ -45,42 +45,56 @@ tasks.named("compileKotlin") {
 }
 
 // Platform resource folders are merged into one app-resources directory.
-// The Compose plugin registers this task lazily, so match it by name.
 tasks.matching { it.name == "prepareAppResources" }.configureEach {
     (this as? Copy)?.duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
 
 dependencies {
     implementation(project(":innertube-jvm"))
-    // NewPipe types appear in the stream-resolution code, so it must be on this
-    // module's compile classpath too (:innertube-jvm exposes it as implementation).
+    // NewPipe types appear in stream-resolution code
     implementation(libs.newpipeextractor)
 
+    // ── Compose Desktop ───────────────────────────────────────────────────────
     implementation(compose.desktop.currentOs)
     implementation(compose.foundation)
     implementation(compose.material3)
+    // Material icons — extended set needed for all icons used in the UI
+    implementation(compose.materialIconsExtended)
+    // Animation support (AnimatedContent, AnimatedVisibility, slideIn/Out)
+    implementation(compose.animation)
 
-    implementation(libs.jna)
+    // ── Coroutines ────────────────────────────────────────────────────────────
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.swing)
+
+    // ── Serialization (settings persistence) ─────────────────────────────────
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+
+    // ── Coil 3 for JVM (artwork image loading) ────────────────────────────────
+    // coil-compose targets both Android and JVM when using the multiplatform artifact
+    implementation("io.coil-kt.coil3:coil-compose:3.0.4")
+    implementation("io.coil-kt.coil3:coil-network-ktor3:3.0.4")
+
+    // ── JNA (libmpv binding) ──────────────────────────────────────────────────
+    implementation(libs.jna)
 }
 
 compose.desktop.application {
     mainClass = "com.auramusic.desktop.MainKt"
 
     nativeDistributions {
-        // Put mpv-2.dll in desktop/resources/windows before packaging.
+        // Drop mpv-2.dll into desktop/resources/windows/ before packaging.
         appResourcesRootDir.set(layout.projectDirectory.dir("resources"))
         targetFormats(TargetFormat.Exe, TargetFormat.Msi)
-        packageName = "AuraMusic Desktop"
+        packageName    = "AuraMusic Desktop"
         packageVersion = desktopVersionName
-        vendor = "AuraMusic"
-        copyright = "GPL-3.0"
+        vendor         = "AuraMusic"
+        copyright      = "GPL-3.0"
 
         windows {
-            menu = true
-            shortcut = true
-            dirChooser = true
+            menu        = true
+            shortcut    = true
+            dirChooser  = true
             upgradeUuid = "6B5A84F0-6A3C-4D2E-9E11-6A6B4E2A1F7C"
         }
     }
