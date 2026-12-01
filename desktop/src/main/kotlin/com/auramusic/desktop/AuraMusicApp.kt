@@ -101,6 +101,10 @@ fun AuraMusicApp() {
                                         appState = appState,
                                         modifier = Modifier.fillMaxSize(),
                                     )
+                                    is Screen.Discover        -> DiscoverScreen(
+                                        appState = appState,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
                                     is Screen.Library         -> LibraryScreen(
                                         appState = appState,
                                         modifier = Modifier.fillMaxSize(),
@@ -111,7 +115,8 @@ fun AuraMusicApp() {
                                     )
                                     is Screen.AlbumDetail,
                                     is Screen.ArtistDetail,
-                                    is Screen.PlaylistDetail -> CollectionScreen(
+                                    is Screen.PlaylistDetail,
+                                    is Screen.MoodDetail     -> CollectionScreen(
                                         appState = appState,
                                         modifier = Modifier.fillMaxSize(),
                                     )

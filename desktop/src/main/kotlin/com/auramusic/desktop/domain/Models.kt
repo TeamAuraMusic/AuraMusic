@@ -1,7 +1,9 @@
 package com.auramusic.desktop.domain
 
 import com.auramusic.desktop.ui.theme.AppTheme
+import com.auramusic.innertube.models.AlbumItem
 import com.auramusic.innertube.models.SongItem
+import com.auramusic.innertube.models.YTItem
 import java.util.UUID
 
 // ── Queue ─────────────────────────────────────────────────────────────────────
@@ -73,4 +75,55 @@ data class AppSettings(
     val audioNormalize: Boolean = false,
     val skipSilence: Boolean    = false,
     val defaultVolume: Int      = 100,
+    /** Keep playing after the queue ends by appending YouTube's radio for the last track. */
+    val autoplayRadio: Boolean  = true,
+    /** Skip sponsor / self-promo / non-music segments via the SponsorBlock API. */
+    val sponsorBlock: Boolean   = true,
+    /** Exclude music videos (non "song" YouTube uploads) from feeds. */
+    val hideVideoSongs: Boolean = false,
+    /** Country code for the Top 100 chart tab. */
+    val chartsCountry: String   = "US",
+    val equalizerEnabled: Boolean = false,
+    val equalizerBands: List<Float> = List(10) { 0f },
 )
+
+// ── Discovery ─────────────────────────────────────────────────────────────────
+
+/** One titled row of discovery content (chart section, mix section, …). */
+data class DiscoverSection(
+    val title: String,
+    val items: List<YTItem>,
+)
+
+/** Mood / genre shortcut that opens a browse page. */
+data class MoodTile(
+    val title: String,
+    val browseId: String,
+    val params: String?,
+)
+
+/** Tabs of the Discover screen. */
+enum class DiscoverTab(val label: String) {
+    EXPLORE("Explore"),
+    CHARTS("Charts"),
+    TOP("Top 100"),
+    MOODS("Moods & Genres"),
+    NEW_RELEASES("New Releases"),
+    MIXES("Mixes"),
+    PODCASTS("Podcasts"),
+    HISTORY("History"),
+}
+
+/** Loaded content for one Discover tab. */
+data class DiscoverView(
+    val tab: DiscoverTab = DiscoverTab.EXPLORE,
+    val sections: List<DiscoverSection> = emptyList(),
+    val top: List<YTItem> = emptyList(),
+    val albums: List<AlbumItem> = emptyList(),
+    val moods: List<MoodTile> = emptyList(),
+    val loading: Boolean = false,
+    val error: String? = null,
+) {
+    val isEmpty: Boolean
+        get() = sections.isEmpty() && top.isEmpty() && albums.isEmpty() && moods.isEmpty()
+}

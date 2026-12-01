@@ -12,7 +12,10 @@ import kotlinx.coroutines.flow.asStateFlow
  * All mutations are synchronous (called from the PlayerController on the
  * player coroutine scope). The StateFlows are observed by the UI.
  */
-class QueueRepository {
+class QueueRepository(
+    /** Called after every mutation so the queue can be persisted across restarts. */
+    private val onChange: (items: List<SongItem>, currentIndex: Int) -> Unit = { _, _ -> },
+) {
 
     private val _queue = MutableStateFlow<List<QueueItem>>(emptyList())
     val queue: StateFlow<List<QueueItem>> = _queue.asStateFlow()
@@ -29,11 +32,27 @@ class QueueRepository {
     fun setQueue(items: List<SongItem>, startIndex: Int = 0) {
         _queue.value = items.map { QueueItem(song = it) }
         _currentIndex.value = startIndex.coerceIn(-1, items.lastIndex)
+        notifyChanged()
+    }
+
+    /** Restore a queue saved by a previous session. */
+    fun restore(items: List<SongItem>, currentIndex: Int) {
+        if (items.isEmpty()) return
+        _queue.value = items.map { QueueItem(song = it) }
+        _currentIndex.value = currentIndex.coerceIn(-1, items.lastIndex)
     }
 
     /** Append a single song to the end of the queue. */
     fun addToQueue(song: SongItem) {
         _queue.value = _queue.value + QueueItem(song = song)
+        notifyChanged()
+    }
+
+    /** Append several songs at once (radio / continuous playback). */
+    fun addAll(songs: List<SongItem>) {
+        if (songs.isEmpty()) return
+        _queue.value = _queue.value + songs.map { QueueItem(song = it) }
+        notifyChanged()
     }
 
     /** Insert a song immediately after the current track ("play next"). */
@@ -44,6 +63,7 @@ class QueueRepository {
         val insertAt = (idx + 1).coerceAtLeast(0)
         list.add(insertAt.coerceAtMost(list.size), newItem)
         _queue.value = list
+        notifyChanged()
     }
 
     /** Remove a queue entry by its [QueueItem.queueId]. */
@@ -57,6 +77,7 @@ class QueueRepository {
         // Adjust current index if the removed item was before it
         if (removedIdx < idx) _currentIndex.value = idx - 1
         else if (removedIdx == idx) _currentIndex.value = idx.coerceAtMost(list.lastIndex)
+        notifyChanged()
     }
 
     /** Reorder: move item from [from] to [to] (by visual list position). */
@@ -73,12 +94,14 @@ class QueueRepository {
             in (minOf(from, to)..maxOf(from, to)) -> if (from < to) idx - 1 else idx + 1
             else -> idx
         }
+        notifyChanged()
     }
 
     /** Clear the entire queue. */
     fun clear() {
         _queue.value = emptyList()
         _currentIndex.value = -1
+        notifyChanged()
     }
 
     // ── Navigation ────────────────────────────────────────────────────────────
@@ -118,6 +141,13 @@ class QueueRepository {
 
     fun setCurrent(queueId: String) {
         val idx = _queue.value.indexOfFirst { it.queueId == queueId }
-        if (idx >= 0) _currentIndex.value = idx
+        if (idx >= 0) {
+            _currentIndex.value = idx
+            notifyChanged()
+        }
+    }
+
+    private fun notifyChanged() {
+        runCatching { onChange(_queue.value.map { it.song }, _currentIndex.value) }
     }
 }

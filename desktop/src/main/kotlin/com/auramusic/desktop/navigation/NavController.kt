@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.auramusic.desktop.domain.MoodTile
 import com.auramusic.innertube.models.AlbumItem
 import com.auramusic.innertube.models.ArtistItem
 import com.auramusic.innertube.models.PlaylistItem
@@ -12,25 +13,29 @@ import com.auramusic.innertube.models.PlaylistItem
 sealed class Screen {
     object Home       : Screen()
     object Search     : Screen()
+    object Discover   : Screen()
     object Library    : Screen()
     object NowPlaying : Screen()
     object Settings   : Screen()
 
-    /** Collection detail pages opened from Home / Search / Library. */
+    /** Collection detail pages opened from Home / Search / Library / Discover. */
     data class AlbumDetail(val album: AlbumItem)       : Screen()
     data class ArtistDetail(val artist: ArtistItem)    : Screen()
     data class PlaylistDetail(val playlist: PlaylistItem) : Screen()
+    data class MoodDetail(val mood: MoodTile)          : Screen()
 
     /** Route name used for display/debugging. */
     val label: String get() = when (this) {
         is Home           -> "Home"
         is Search         -> "Search"
+        is Discover       -> "Discover"
         is Library        -> "Library"
         is NowPlaying     -> "Now Playing"
         is Settings       -> "Settings"
         is AlbumDetail    -> album.title
         is ArtistDetail   -> artist.title
         is PlaylistDetail -> playlist.title
+        is MoodDetail     -> mood.title
     }
 }
 
@@ -85,6 +90,7 @@ class NavController {
 val SidebarDestinations = listOf(
     Screen.Home,
     Screen.Search,
+    Screen.Discover,
     Screen.Library,
     Screen.Settings,
 )
@@ -92,5 +98,6 @@ val SidebarDestinations = listOf(
 /** True for the persistent sidebar destinations, false for detail pages. */
 fun Screen.isSidebarDestination(): Boolean = this is Screen.Home ||
     this is Screen.Search ||
+    this is Screen.Discover ||
     this is Screen.Library ||
     this is Screen.Settings

@@ -200,6 +200,41 @@ class MpvPlayer {
             .onFailure { _error.value = it.message }
     }
 
+    /**
+     * Rebuild the mpv audio filter chain from the playback settings.
+     *
+     * `af` is a comma-separated chain: the graphic equalizer bands, optional
+     * loudness normalisation and optional silence trimming. mpv applies a new
+     * chain to the running stream, so toggling these takes effect immediately.
+     */
+    fun applyAudioFilters(
+        equalizerEnabled: Boolean,
+        bands: List<Float>,
+        normalize: Boolean,
+        skipSilence: Boolean,
+    ) {
+        val handle = ctx ?: return
+        val filters = buildList {
+            if (equalizerEnabled) {
+                com.auramusic.desktop.data.EQUALIZER_FREQUENCIES.forEachIndexed { index, frequency ->
+                    val gain = bands.getOrNull(index) ?: 0f
+                    if (gain != 0f) {
+                        add("equalizer=f=$frequency:width_type=o:width=1.5:g=$gain")
+                    }
+                }
+            }
+            if (normalize) add("lavfi=[loudnorm=I=-16:TP=-1.5:LRA=11]")
+            if (skipSilence) {
+                add(
+                    "lavfi=[silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.05" +
+                        ":stop_periods=-1:stop_threshold=-50dB:stop_duration=0.6]",
+                )
+            }
+        }
+        runCatching { setProperty(handle, "af", filters.joinToString(",")) }
+            .onFailure { _error.value = "Audio filter failed: ${it.message}" }
+    }
+
     fun close() {
         running.set(false)
         pollThread?.join(500)

@@ -1,5 +1,6 @@
 package com.auramusic.desktop.data
 
+import com.auramusic.desktop.domain.AppSettings
 import com.auramusic.desktop.domain.PlayerState
 import com.auramusic.desktop.domain.QueueItem
 import com.auramusic.desktop.domain.RepeatMode
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Owns the MpvPlayer instance plus the QueueRepository.
@@ -28,6 +30,10 @@ class PlayerController(
     val queue: QueueRepository = QueueRepository(),
     /** Called whenever a track starts; the app uses it to record listening history. */
     private val onSongPlayed: (SongItem) -> Unit = {},
+    /** Fetches the next batch for continuous playback when the queue runs out. */
+    private val autoplayProvider: suspend (SongItem) -> List<SongItem> = { emptyList() },
+    /** Current settings; read lazily so toggles apply without rebuilding the controller. */
+    private val settings: () -> AppSettings = { AppSettings() },
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val mpv = MpvPlayer()
@@ -38,10 +44,21 @@ class PlayerController(
     private val _shuffle = MutableStateFlow(false)
     private val _repeat  = MutableStateFlow(RepeatMode.OFF)
 
-    private var resolveJob: Job? = null
+    /** Milliseconds left on the sleep timer, or 0 when it is off. */
+    private val _sleepRemainingMs = MutableStateFlow(0L)
+    val sleepRemainingMs: StateFlow<Long> = _sleepRemainingMs.asStateFlow()
 
-    // Track the last end-of-file position to auto-advance
-    private var lastReportedDuration = 0.0
+    /** True while a radio batch is being appended after the queue ended. */
+    private val _autoplayLoading = MutableStateFlow(false)
+    val autoplayLoading: StateFlow<Boolean> = _autoplayLoading.asStateFlow()
+
+    private var resolveJob: Job? = null
+    private var sleepJob: Job? = null
+    private var autoplayJob: Job? = null
+    private val autoplayTicket = AtomicBoolean(false)
+
+    private var sponsorSegments: List<SponsorBlock.Segment> = emptyList()
+    private var skippedUntil: Double = 0.0
 
     init {
         // Merge mpv properties into PlayerState
@@ -57,7 +74,6 @@ class PlayerController(
                 if (dur > 0.0 && pos >= dur - 0.5 && playing) {
                     launch { handleTrackEnd() }
                 }
-                lastReportedDuration = dur
                 _playerState.value.copy(
                     isPlaying = playing,
                     position  = pos,
@@ -75,6 +91,18 @@ class PlayerController(
                 _playerState.value = _playerState.value.copy(repeatMode = mode)
             }
         }
+
+        // SponsorBlock: skip non-music / sponsor segments as the playhead reaches them.
+        scope.launch {
+            mpv.position.collect { position ->
+                if (!settings().sponsorBlock || sponsorSegments.isEmpty()) return@collect
+                val segment = sponsorSegments.firstOrNull { position >= it.start && position < it.end - 0.3 }
+                    ?: return@collect
+                if (segment.end <= skippedUntil) return@collect
+                skippedUntil = segment.end
+                mpv.seekTo(segment.end)
+            }
+        }
     }
 
     // ── Playback ──────────────────────────────────────────────────────────────
@@ -86,6 +114,13 @@ class PlayerController(
     fun play(song: SongItem) {
         runCatching { onSongPlayed(song) }
         resolveJob?.cancel()
+        sponsorSegments = emptyList()
+        skippedUntil = 0.0
+        if (settings().sponsorBlock) {
+            scope.launch {
+                sponsorSegments = withContext(Dispatchers.IO) { SponsorBlock.fetch(song.id) }
+            }
+        }
         _playerState.value = _playerState.value.copy(isLoading = true, error = null)
         resolveJob = scope.launch {
             val url = withContext(Dispatchers.IO) {
@@ -103,6 +138,7 @@ class PlayerController(
                 )
             } else {
                 mpv.play(url, song.title)
+                applyAudioSettings()
                 _playerState.value = _playerState.value.copy(isLoading = false)
             }
         }
@@ -133,6 +169,17 @@ class PlayerController(
     fun setVolume(percent: Int) {
         mpv.setVolume(percent)
         _playerState.value = _playerState.value.copy(volume = percent)
+    }
+
+    /** Re-apply the equalizer / normalisation / silence-skip chain. */
+    fun applyAudioSettings() {
+        val current = settings()
+        mpv.applyAudioFilters(
+            equalizerEnabled = current.equalizerEnabled,
+            bands = current.equalizerBands,
+            normalize = current.audioNormalize,
+            skipSilence = current.skipSilence,
+        )
     }
 
     fun skipNext() {
@@ -167,6 +214,34 @@ class PlayerController(
         }
     }
 
+    // ── Sleep timer ───────────────────────────────────────────────────────────
+
+    /**
+     * Pause playback after [minutes]; 0 cancels. The countdown is exposed through
+     * [sleepRemainingMs] so the player can show the remaining time.
+     */
+    fun setSleepTimer(minutes: Int) {
+        sleepJob?.cancel()
+        if (minutes <= 0) {
+            _sleepRemainingMs.value = 0L
+            return
+        }
+        val endAt = System.currentTimeMillis() + minutes * 60_000L
+        sleepJob = scope.launch {
+            while (true) {
+                val remaining = endAt - System.currentTimeMillis()
+                if (remaining <= 0) break
+                _sleepRemainingMs.value = remaining
+                delay(1_000)
+            }
+            _sleepRemainingMs.value = 0L
+            if (_playerState.value.isPlaying) mpv.togglePause()
+        }
+    }
+
+    val sleepTimerMinutes: Int
+        get() = ((_sleepRemainingMs.value + 59_999) / 60_000).toInt()
+
     // ── Queue helpers ─────────────────────────────────────────────────────────
 
     fun addToQueue(song: SongItem) = queue.addToQueue(song)
@@ -186,9 +261,38 @@ class PlayerController(
             }
             RepeatMode.OFF -> {
                 val next = queue.next(shuffle = _shuffle.value)
-                next?.let { playQueueItem(it) }
+                if (next != null) playQueueItem(next) else startAutoplay()
             }
         }
+    }
+
+    /**
+     * Continuous playback: when the queue runs out, request YouTube's radio for
+     * the track that just finished and keep going.
+     */
+    private fun startAutoplay() {
+        val seed = _playerState.value.currentItem?.song ?: return
+        if (!settings().autoplayRadio) return
+        if (!autoplayTicket.compareAndSet(false, true)) return
+        autoplayJob?.cancel()
+        autoplayJob = scope.launch {
+            _autoplayLoading.value = true
+            val known = queue.queue.value.map { it.song.id }.toSet()
+            val songs = withContext(Dispatchers.IO) {
+                runCatching { autoplayProvider(seed) }.getOrDefault(emptyList())
+            }.filter { it.id !in known }
+            _autoplayLoading.value = false
+            autoplayTicket.set(false)
+            if (songs.isEmpty()) return@launch
+            queue.addAll(songs)
+            queue.next(shuffle = false)?.let { playQueueItem(it) }
+        }
+    }
+
+    /** Load a radio station for [song]: the seed plus its generated queue. */
+    fun startRadio(songs: List<SongItem>, seed: SongItem) {
+        val items = (listOf(seed) + songs.filter { it.id != seed.id }).distinctBy { it.id }
+        playAll(items, 0)
     }
 
     fun close() {

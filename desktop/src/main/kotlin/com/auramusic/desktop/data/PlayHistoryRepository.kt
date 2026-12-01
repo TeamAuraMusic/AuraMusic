@@ -1,7 +1,5 @@
 package com.auramusic.desktop.data
 
-import com.auramusic.innertube.models.Album
-import com.auramusic.innertube.models.Artist
 import com.auramusic.innertube.models.SongItem
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -25,22 +23,6 @@ class PlayHistoryRepository(
         val plays: Int = 1,
         val lastPlayed: Long = 0,
     )
-
-    @Serializable
-    data class StoredSong(
-        val id: String,
-        val title: String,
-        val artists: List<StoredArtist> = emptyList(),
-        val albumName: String? = null,
-        val albumId: String? = null,
-        val duration: Int? = null,
-        val musicVideoType: String? = null,
-        val thumbnail: String = "",
-        val explicit: Boolean = false,
-    )
-
-    @Serializable
-    data class StoredArtist(val name: String, val id: String? = null)
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -146,29 +128,6 @@ class PlayHistoryRepository(
             file.writeText(json.encodeToString(entries.values.toList()))
         }
     }
-
-    private fun SongItem.toStored() = StoredSong(
-        id = id,
-        title = title,
-        artists = artists.map { StoredArtist(it.name, it.id) },
-        albumName = album?.name,
-        albumId = album?.id,
-        duration = duration,
-        musicVideoType = musicVideoType,
-        thumbnail = thumbnail,
-        explicit = explicit,
-    )
-
-    private fun StoredSong.toSongItem() = SongItem(
-        id = id,
-        title = title,
-        artists = artists.map { Artist(it.name, it.id) },
-        album = albumName?.let { Album(it, albumId ?: return@let null) },
-        duration = duration,
-        musicVideoType = musicVideoType,
-        thumbnail = thumbnail,
-        explicit = explicit,
-    )
 
     companion object {
         private const val MAX_ENTRIES = 500

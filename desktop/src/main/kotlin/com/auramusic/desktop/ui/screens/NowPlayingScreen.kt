@@ -44,9 +44,14 @@ fun NowPlayingScreen(
 ) {
     val state       by appState.player.playerState.collectAsState()
     val likedIds    by appState.likedSongIds.collectAsState()
+    val playlists   by appState.playlists.collectAsState()
+    val radioLoading by appState.radioLoading.collectAsState()
+    val sleepRemaining by appState.player.sleepRemainingMs.collectAsState()
     val song        = state.currentItem?.song
 
     var showLyrics by remember { mutableStateOf(false) }
+    var showSleepMenu by remember { mutableStateOf(false) }
+    var showPlaylistMenu by remember { mutableStateOf(false) }
     var lyrics by remember { mutableStateOf<List<LyricLine>>(emptyList()) }
     var lyricsLoading by remember { mutableStateOf(false) }
 
@@ -102,6 +107,66 @@ fun NowPlayingScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
+                if (sleepRemaining > 0) {
+                    AssistChip(
+                        onClick = { showSleepMenu = true },
+                        label = { Text(listOfNotNull(sleepLabel(sleepRemaining)).joinToString("")) },
+                        leadingIcon = {
+                            Icon(Icons.Filled.Bedtime, null, modifier = Modifier.size(16.dp))
+                        },
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                IconButton(onClick = { showSleepMenu = true }) {
+                    Icon(Icons.Filled.Bedtime, "Sleep timer", modifier = Modifier.size(20.dp))
+                }
+                IconButton(
+                    onClick = { song?.let { appState.startRadio(it) } },
+                    enabled = song != null && !radioLoading,
+                ) {
+                    if (radioLoading) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Filled.Radio, "Start radio", modifier = Modifier.size(20.dp))
+                    }
+                }
+                IconButton(
+                    onClick = { showPlaylistMenu = true },
+                    enabled = song != null && playlists.any { it.isLocal },
+                ) {
+                    Icon(Icons.Filled.PlaylistAdd, "Add to playlist", modifier = Modifier.size(20.dp))
+                }
+                DropdownMenu(expanded = showSleepMenu, onDismissRequest = { showSleepMenu = false }) {
+                    listOf(0, 15, 30, 45, 60, 90).forEach { minutes ->
+                        DropdownMenuItem(
+                            text = { Text(if (minutes == 0) "Off" else "$minutes minutes") },
+                            onClick = {
+                                appState.player.setSleepTimer(minutes)
+                                showSleepMenu = false
+                            },
+                        )
+                    }
+                }
+                DropdownMenu(expanded = showPlaylistMenu, onDismissRequest = { showPlaylistMenu = false }) {
+                    val current = song
+                    if (current == null || playlists.none { it.isLocal }) {
+                        DropdownMenuItem(
+                            text = { Text("Create a playlist in Library first") },
+                            onClick = { showPlaylistMenu = false },
+                        )
+                    } else {
+                        playlists.filter { it.isLocal }.forEach { playlist ->
+                            DropdownMenuItem(
+                                text = { Text(playlist.title) },
+                                onClick = {
+                                    appState.addToPlaylist(playlist.id, current)
+                                    showPlaylistMenu = false
+                                },
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
                 // Prominent, labelled lyrics toggle.
                 FilterChip(
                     selected = showLyrics,
@@ -323,6 +388,13 @@ fun NowPlayingScreen(
             }
         }
     }
+}
+
+private fun sleepLabel(remainingMs: Long): String {
+    val totalMinutes = ((remainingMs + 59_999) / 60_000).toInt()
+    val minutes = totalMinutes % 60
+    val hours = totalMinutes / 60
+    return if (hours > 0) "${hours}h ${minutes}m" else "${minutes}m"
 }
 
 @Composable

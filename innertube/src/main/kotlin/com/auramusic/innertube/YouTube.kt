@@ -949,6 +949,18 @@ object YouTube {
                         )
                     }
 
+                    // Mood / genre pages list their tracks in a shelf of
+                    // responsive list items rather than a grid of two-row items.
+                    content.musicShelfRenderer != null -> {
+                        BrowseResult.Item(
+                            title = content.musicShelfRenderer.title?.runs?.firstOrNull()?.text,
+                            items = content.musicShelfRenderer.contents
+                                .orEmpty()
+                                .mapNotNull(MusicShelfRenderer.Content::musicResponsiveListItemRenderer)
+                                .mapNotNull(RelatedPage.Companion::fromMusicResponsiveListItemRenderer)
+                        )
+                    }
+
                     else -> null
                 }
             }.orEmpty()

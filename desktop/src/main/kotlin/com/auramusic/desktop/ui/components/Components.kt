@@ -95,6 +95,8 @@ fun SongRow(
     onPlay: () -> Unit,
     onLike: (() -> Unit)? = null,
     onAddToQueue: (() -> Unit)? = null,
+    onStartRadio: (() -> Unit)? = null,
+    onRemove: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -189,6 +191,26 @@ fun SongRow(
                         Icons.Filled.AddCircleOutline,
                         contentDescription = "Add to queue",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            if (onStartRadio != null && hovered) {
+                IconButton(onClick = onStartRadio, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        Icons.Filled.Radio,
+                        contentDescription = "Start radio",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            if (onRemove != null && hovered) {
+                IconButton(onClick = onRemove, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        Icons.Filled.RemoveCircleOutline,
+                        contentDescription = "Remove",
+                        tint = MaterialTheme.colorScheme.error,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -563,6 +585,7 @@ private fun SidebarItem(
 private fun screenIcon(screen: Screen, selected: Boolean): ImageVector = when (screen) {
     is Screen.Home     -> if (selected) Icons.Filled.Home     else Icons.Outlined.Home
     is Screen.Search   -> if (selected) Icons.Filled.Search   else Icons.Outlined.Search
+    is Screen.Discover -> if (selected) Icons.Filled.Explore  else Icons.Outlined.Explore
     is Screen.Library  -> if (selected) Icons.Filled.LibraryMusic else Icons.Outlined.LibraryMusic
     is Screen.Settings -> if (selected) Icons.Filled.Settings else Icons.Outlined.Settings
     else               -> Icons.Filled.Circle

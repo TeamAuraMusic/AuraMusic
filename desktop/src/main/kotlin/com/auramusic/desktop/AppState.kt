@@ -1,9 +1,22 @@
 package com.auramusic.desktop
 
-import com.auramusic.desktop.data.MusicRepository
+import com.auramusic.desktop.data.AccountRepository
+import com.auramusic.desktop.data.AccountSession
+import com.auramusic.desktop.data.DiscoveryRepository
+import com.auramusic.desktop.data.LibraryStore
 import com.auramusic.desktop.data.PlayHistoryRepository
 import com.auramusic.desktop.data.PlayerController
+import com.auramusic.desktop.data.QueueRepository
+import com.auramusic.desktop.data.QueueStore
+import com.auramusic.desktop.data.SettingsStore
+import com.auramusic.desktop.data.YouTubeLibrary
+import com.auramusic.desktop.data.toPlaylistItem
+import com.auramusic.desktop.data.toSongItem
 import com.auramusic.desktop.domain.AppSettings
+import com.auramusic.desktop.domain.DiscoverSection
+import com.auramusic.desktop.domain.DiscoverTab
+import com.auramusic.desktop.domain.DiscoverView
+import com.auramusic.desktop.domain.MoodTile
 import com.auramusic.desktop.domain.SearchFilter
 import com.auramusic.desktop.domain.SimilarTo
 import com.auramusic.desktop.navigation.NavController
@@ -13,6 +26,7 @@ import com.auramusic.innertube.models.ArtistItem
 import com.auramusic.innertube.models.PlaylistItem
 import com.auramusic.innertube.models.SongItem
 import com.auramusic.innertube.models.YTItem
+import com.auramusic.innertube.PodcastsPage
 import com.auramusic.innertube.pages.HomePage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,30 +45,126 @@ import kotlinx.coroutines.launch
  * Root state holder for the AuraMusic Desktop app.
  *
  * Every screen receives this via LocalAppState.  It owns:
- *  - [nav]    – screen routing
- *  - [player] – playback + queue
- *  - [music]  – InnerTube browsing / search
- *  - Settings and cross-cutting UI state.
+ *  - [nav]     – screen routing
+ *  - [player]  – playback + queue
+ *  - [music]   – InnerTube browsing / search
+ *  - [library] – persistent likes, albums, artists and playlists
+ *  - [account] – YouTube Music sign-in
+ *  - settings, discovery state and cross-cutting UI state.
  */
 class AppState {
-    val nav     = NavController()
+    val nav = NavController()
+
+    private val settingsStore = SettingsStore()
+    private val libraryStore = LibraryStore()
+    private val queueStore = QueueStore()
     val history = PlayHistoryRepository()
-    val player  = PlayerController(onSongPlayed = { song ->
-        history.record(song)
-        refreshPersonalized()
-        maybeLoadSimilar()
-    })
-    val music   = MusicRepository()
+    val accountRepository = AccountRepository()
+
+    private val _settings = MutableStateFlow(settingsStore.load())
+    val settings: StateFlow<AppSettings> = _settings.asStateFlow()
+
+    private val discoveryRepo = DiscoveryRepository()
+
+    val player = PlayerController(
+        queue = QueueRepository(onChange = { songs, index -> queueStore.save(songs, index) }),
+        onSongPlayed = { song ->
+            history.record(song)
+            refreshPersonalized()
+            maybeLoadSimilar()
+        },
+        autoplayProvider = { seed -> discoveryRepo.radio(seed.id).getOrDefault(emptyList()).filterIsInstance<SongItem>() },
+        settings = { _settings.value },
+    )
+
+    val music = com.auramusic.desktop.data.MusicRepository()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    private val _account = MutableStateFlow(AccountSession())
+    val account: StateFlow<AccountSession> = _account.asStateFlow()
+
+    private val _accountBusy = MutableStateFlow(false)
+    val accountBusy: StateFlow<Boolean> = _accountBusy.asStateFlow()
+
+    private val _accountError = MutableStateFlow<String?>(null)
+    val accountError: StateFlow<String?> = _accountError.asStateFlow()
+
+    val isSignedIn: Boolean get() = accountRepository.isSignedIn
+
+    private val _libraryLoading = MutableStateFlow(false)
+    val libraryLoading: StateFlow<Boolean> = _libraryLoading.asStateFlow()
+
+    private var _remoteLikesLoaded = false
+
+    init {
+        accountRepository.restore()
+        // Restore the queue from the previous session without starting playback.
+        val (songs, index) = queueStore.load()
+        if (songs.isNotEmpty()) player.queue.restore(songs, index)
+        player.setVolume(_settings.value.defaultVolume)
+        player.applyAudioSettings()
+        if (accountRepository.isSignedIn) {
+            _account.value = accountRepository.current
+            refreshRemoteLibrary()
+        }
+    }
+
     // ── Settings ──────────────────────────────────────────────────────────────
 
-    private val _settings = MutableStateFlow(AppSettings())
-    val settings: StateFlow<AppSettings> = _settings.asStateFlow()
-
     fun updateSettings(update: (AppSettings) -> AppSettings) {
-        _settings.value = update(_settings.value)
+        val next = update(_settings.value)
+        _settings.value = next
+        settingsStore.save(next)
+        player.applyAudioSettings()
+    }
+
+    // ── Account ───────────────────────────────────────────────────────────────
+
+    fun signIn(cookie: String) {
+        if (_accountBusy.value) return
+        _accountBusy.value = true
+        _accountError.value = null
+        scope.launch {
+            accountRepository.signIn(cookie)
+                .onSuccess { session ->
+                    _account.value = session
+                    refreshRemoteLibrary()
+                    loadHome()
+                }
+                .onFailure { _accountError.value = it.message ?: "Sign-in failed" }
+            _accountBusy.value = false
+        }
+    }
+
+    fun signOut() {
+        accountRepository.signOut()
+        libraryStore.clearRemoteLibrary()
+        _account.value = AccountSession()
+        _remoteLikesLoaded = false
+        loadHome()
+    }
+
+    /** Pull liked songs, saved albums/artists and playlists from the account. */
+    fun refreshRemoteLibrary() {
+        if (!accountRepository.isSignedIn) return
+        scope.launch {
+            _libraryLoading.value = true
+            val likes = YouTubeLibrary.likedSongs()
+            likes.onSuccess { libraryStore.mergeRemoteLikes(it) }
+            if (!_remoteLikesLoaded) _remoteLikesLoaded = likes.isSuccess
+
+            val playlists = YouTubeLibrary.playlists()
+            playlists.onSuccess { libraryStore.setRemotePlaylists(it) }
+
+            YouTubeLibrary.albums().onSuccess { albums ->
+                libraryStore.mergeRemoteAlbums(albums)
+            }
+            YouTubeLibrary.artists().onSuccess { artists ->
+                libraryStore.mergeRemoteArtists(artists)
+            }
+            _libraryLoading.value = false
+        }
     }
 
     // ── Home ──────────────────────────────────────────────────────────────────
@@ -67,8 +177,6 @@ class AppState {
 
     private val _homeError = MutableStateFlow<String?>(null)
     val homeError: StateFlow<String?> = _homeError.asStateFlow()
-
-    // ── Personalised home rows (mirrors the mobile home screen) ───────────────
 
     private val _quickPicks = MutableStateFlow<List<SongItem>>(emptyList())
     val quickPicks: StateFlow<List<SongItem>> = _quickPicks.asStateFlow()
@@ -164,6 +272,103 @@ class AppState {
         _communityPlaylists.value = found.flatten().distinctBy { it.id }.take(12)
     }
 
+    // ── Discovery ─────────────────────────────────────────────────────────────
+
+    private val _discoverTab = MutableStateFlow(DiscoverTab.EXPLORE)
+    val discoverTab: StateFlow<DiscoverTab> = _discoverTab.asStateFlow()
+
+    private val _discover = MutableStateFlow(DiscoverView())
+    val discover: StateFlow<DiscoverView> = _discover.asStateFlow()
+
+    private val discoverCache = mutableMapOf<DiscoverTab, DiscoverView>()
+
+    private val _moodSections = MutableStateFlow<List<DiscoverSection>>(emptyList())
+    val moodSections: StateFlow<List<DiscoverSection>> = _moodSections.asStateFlow()
+
+    private val _moodLoading = MutableStateFlow(false)
+    val moodLoading: StateFlow<Boolean> = _moodLoading.asStateFlow()
+
+    private val _moodTitle = MutableStateFlow("")
+    val moodTitle: StateFlow<String> = _moodTitle.asStateFlow()
+
+    fun selectDiscoverTab(tab: DiscoverTab, force: Boolean = false) {
+        _discoverTab.value = tab
+        if (!force) {
+            discoverCache[tab]?.let {
+                _discover.value = it
+                return
+            }
+        }
+        loadDiscover(tab)
+    }
+
+    fun loadDiscover(tab: DiscoverTab = _discoverTab.value) {
+        val active = _discover.value
+        if (active.loading && active.tab == tab) return
+        _discover.value = DiscoverView(tab = tab, loading = true)
+        scope.launch {
+            val hideVideos = _settings.value.hideVideoSongs
+            val view = when (tab) {
+                DiscoverTab.EXPLORE -> discoveryRepo.explore(hideVideos).fold(
+                    onSuccess = { DiscoverView(tab, sections = it) },
+                    onFailure = { DiscoverView(tab, error = it.message ?: "Could not load Explore") },
+                )
+                DiscoverTab.CHARTS -> discoveryRepo.charts(hideVideos).fold(
+                    onSuccess = { DiscoverView(tab, sections = it) },
+                    onFailure = { DiscoverView(tab, error = it.message ?: "Could not load charts") },
+                )
+                DiscoverTab.TOP -> discoveryRepo.top100(_settings.value.chartsCountry, hideVideos).fold(
+                    onSuccess = { DiscoverView(tab, top = it) },
+                    onFailure = { DiscoverView(tab, error = it.message ?: "Could not load Top 100") },
+                )
+                DiscoverTab.MOODS -> discoveryRepo.moods().fold(
+                    onSuccess = { DiscoverView(tab, moods = it) },
+                    onFailure = { DiscoverView(tab, error = it.message ?: "Could not load moods") },
+                )
+                DiscoverTab.NEW_RELEASES -> discoveryRepo.newReleases().fold(
+                    onSuccess = { DiscoverView(tab, albums = it) },
+                    onFailure = { DiscoverView(tab, error = it.message ?: "Could not load new releases") },
+                )
+                DiscoverTab.MIXES -> discoveryRepo.mixes(hideVideos).fold(
+                    onSuccess = { DiscoverView(tab, sections = it) },
+                    onFailure = { DiscoverView(tab, error = it.message ?: "Could not load mixes") },
+                )
+                DiscoverTab.PODCASTS -> discoveryRepo.podcasts().fold(
+                    onSuccess = { DiscoverView(tab, sections = it) },
+                    onFailure = { DiscoverView(tab, error = it.message ?: "Could not load podcasts") },
+                )
+                DiscoverTab.HISTORY -> if (!accountRepository.isSignedIn) {
+                    DiscoverView(tab, error = "Sign in to see your YouTube Music history")
+                } else {
+                    discoveryRepo.remoteHistory().fold(
+                        onSuccess = { DiscoverView(tab, sections = it) },
+                        onFailure = { DiscoverView(tab, error = it.message ?: "Could not load history") },
+                    )
+                }
+            }
+            discoverCache[tab] = view
+            if (_discoverTab.value == tab) _discover.value = view
+        }
+    }
+
+    fun openMood(mood: MoodTile) {
+        _moodTitle.value = mood.title
+        _moodSections.value = emptyList()
+        _moodLoading.value = true
+        nav.navigate(Screen.MoodDetail(mood))
+        scope.launch {
+            discoveryRepo.moodContent(mood.browseId, mood.params)
+                .onSuccess { _moodSections.value = it }
+                .onFailure { _moodSections.value = emptyList() }
+            _moodLoading.value = false
+        }
+    }
+
+    fun setChartsCountry(country: String) {
+        updateSettings { it.copy(chartsCountry = country) }
+        if (_discoverTab.value == DiscoverTab.TOP) loadDiscover(DiscoverTab.TOP)
+    }
+
     // ── Search ────────────────────────────────────────────────────────────────
 
     private val _searchQuery   = MutableStateFlow("")
@@ -218,17 +423,76 @@ class AppState {
         }
     }
 
-    // ── Library (session-only; no Room on desktop yet) ────────────────────────
+    // ── Library ───────────────────────────────────────────────────────────────
 
-    private val _likedSongIds = MutableStateFlow<Set<String>>(emptySet())
-    val likedSongIds: StateFlow<Set<String>> = _likedSongIds.asStateFlow()
+    val likedSongs: StateFlow<List<SongItem>> get() = libraryStore.likedSongs
+    val likedSongIds: StateFlow<Set<String>> get() = libraryStore.likedSongIds
+    val savedAlbums: StateFlow<List<AlbumItem>> get() = libraryStore.albums
+    val savedArtists: StateFlow<List<ArtistItem>> get() = libraryStore.artists
+    val playlists: StateFlow<List<com.auramusic.desktop.data.StoredPlaylist>> get() = libraryStore.playlists
+
+    fun isLiked(songId: String): Boolean = libraryStore.isLiked(songId)
 
     fun toggleLike(song: SongItem) {
-        val set = _likedSongIds.value
-        _likedSongIds.value = if (song.id in set) set - song.id else set + song.id
+        val nowLiked = libraryStore.toggleLike(song)
+        if (accountRepository.isSignedIn) {
+            scope.launch {
+                runCatching { YouTubeLibrary.setLiked(song.id, nowLiked) }
+            }
+        }
     }
 
-    fun isLiked(songId: String): Boolean = songId in _likedSongIds.value
+    fun toggleSaveAlbum(album: AlbumItem): Boolean {
+        val saved = libraryStore.toggleAlbum(album)
+        if (accountRepository.isSignedIn) {
+            scope.launch { runCatching { YouTubeLibrary.setAlbumSaved(album.playlistId, saved) } }
+        }
+        return saved
+    }
+
+    fun toggleSaveArtist(artist: ArtistItem): Boolean {
+        val saved = libraryStore.toggleArtist(artist)
+        if (accountRepository.isSignedIn) {
+            scope.launch { runCatching { YouTubeLibrary.setArtistSaved(artist.channelId ?: artist.id, saved) } }
+        }
+        return saved
+    }
+
+    // ── Local playlists ───────────────────────────────────────────────────────
+
+    fun createPlaylist(title: String) {
+        libraryStore.createPlaylist(title)
+    }
+
+    fun renamePlaylist(id: String, title: String) = libraryStore.renamePlaylist(id, title)
+
+    fun deletePlaylist(id: String) {
+        libraryStore.deletePlaylist(id)
+        if (nav.current is Screen.PlaylistDetail && (nav.current as Screen.PlaylistDetail).playlist.id == id) {
+            nav.back()
+        }
+    }
+
+    fun addToPlaylist(playlistId: String, song: SongItem) {
+        libraryStore.addToPlaylist(playlistId, song)
+        val playlist = libraryStore.playlist(playlistId) ?: return
+        if (!playlist.isLocal && accountRepository.isSignedIn) {
+            scope.launch { runCatching { YouTubeLibrary.addToPlaylist(playlistId, song.id) } }
+        }
+    }
+
+    fun removeFromPlaylist(playlistId: String, songId: String) {
+        libraryStore.removeFromPlaylist(playlistId, songId)
+    }
+
+    /** Open a playlist from the library, loading local tracks straight from disk. */
+    fun openLibraryPlaylist(playlist: com.auramusic.desktop.data.StoredPlaylist) {
+        val local = libraryStore.playlist(playlist.id) ?: playlist
+        _detailSongs.value = local.songs.map { it.toSongItem() }
+        _detailLoading.value = false
+        _detailError.value = null
+        nav.navigate(Screen.PlaylistDetail(local.toPlaylistItem()))
+    }
 
     // ── Queue panel visibility ────────────────────────────────────────────────
 
@@ -297,6 +561,39 @@ class AppState {
             is ArtistItem   -> openArtist(item)
             is PlaylistItem -> openPlaylist(item)
             else            -> Unit
+        }
+    }
+
+    // ── Radio ─────────────────────────────────────────────────────────────────
+
+    private val _radioLoading = MutableStateFlow(false)
+    val radioLoading: StateFlow<Boolean> = _radioLoading.asStateFlow()
+
+    /** Start a YouTube radio station seeded by [song]. */
+    fun startRadio(song: SongItem) {
+        if (_radioLoading.value) return
+        _radioLoading.value = true
+        scope.launch {
+            val items = discoveryRepo.radio(song.id)
+                .getOrDefault(emptyList())
+                .filterIsInstance<SongItem>()
+            _radioLoading.value = false
+            if (items.isEmpty()) {
+                playAll(listOf(song))
+            } else {
+                player.startRadio(items, song)
+            }
+        }
+    }
+
+    /** Artist radio from the artist's own page endpoint. */
+    fun startArtistRadio(artist: ArtistItem) {
+        scope.launch {
+            val songs = music.getArtistSongs(artist.id)
+                .getOrDefault(emptyList())
+                .filterIsInstance<SongItem>()
+            if (songs.isEmpty()) return@launch
+            startRadio(songs.first())
         }
     }
 
