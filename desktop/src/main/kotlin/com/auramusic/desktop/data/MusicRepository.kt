@@ -7,6 +7,7 @@ import com.auramusic.innertube.models.AlbumItem
 import com.auramusic.innertube.models.ArtistItem
 import com.auramusic.innertube.models.PlaylistItem
 import com.auramusic.innertube.models.SongItem
+import com.auramusic.innertube.models.WatchEndpoint
 import com.auramusic.innertube.models.YTItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -51,6 +52,43 @@ class MusicRepository {
                 YouTube.home()
                     .getOrThrow()
                     .sections
+            }
+        }
+
+    /** Radio-style recommendations for [songId] — the "Similar to" row. */
+    suspend fun getSimilarSongs(songId: String): Result<List<SongItem>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                YouTube.next(WatchEndpoint(videoId = songId))
+                    .getOrThrow()
+                    .items
+                    .filter { it.id != songId }
+                    .distinctBy { it.id }
+                    .take(20)
+            }
+        }
+
+    /**
+     * Community playlists featuring [artistId], matching the mobile app's
+     * "From the community" row: playlists on the artist page that were not made
+     * by the artist or by YouTube itself.
+     */
+    suspend fun getCommunityPlaylists(artistId: String): Result<List<PlaylistItem>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val page = YouTube.artist(artistId).getOrThrow()
+                page.sections
+                    .flatMap { it.items }
+                    .filterIsInstance<PlaylistItem>()
+                    .filter { playlist ->
+                        val author = playlist.author?.name
+                        author != null &&
+                            author !in IGNORED_PLAYLIST_AUTHORS &&
+                            !playlist.id.startsWith("RD") &&
+                            !playlist.id.startsWith("OLAK")
+                    }
+                    .distinctBy { it.id }
+                    .take(12)
             }
         }
 
@@ -112,6 +150,8 @@ class MusicRepository {
         }
 
     // ── Helper ────────────────────────────────────────────────────────────────
+
+    private val IGNORED_PLAYLIST_AUTHORS = setOf("YouTube Music", "YouTube", "Playlist")
 
     private fun SearchFilter.toYouTubeFilter() = when (this) {
         SearchFilter.SONGS     -> YouTube.SearchFilter.FILTER_SONG

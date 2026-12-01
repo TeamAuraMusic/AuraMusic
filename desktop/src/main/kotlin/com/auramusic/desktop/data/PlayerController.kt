@@ -26,6 +26,8 @@ import kotlinx.coroutines.withContext
  */
 class PlayerController(
     val queue: QueueRepository = QueueRepository(),
+    /** Called whenever a track starts; the app uses it to record listening history. */
+    private val onSongPlayed: (SongItem) -> Unit = {},
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val mpv = MpvPlayer()
@@ -82,6 +84,7 @@ class PlayerController(
      * Resolves the stream URL in the background.
      */
     fun play(song: SongItem) {
+        runCatching { onSongPlayed(song) }
         resolveJob?.cancel()
         _playerState.value = _playerState.value.copy(isLoading = true, error = null)
         resolveJob = scope.launch {

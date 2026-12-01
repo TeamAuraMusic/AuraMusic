@@ -1,5 +1,6 @@
 package com.auramusic.desktop.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -105,11 +106,8 @@ fun SearchScreen(appState: AppState, modifier: Modifier = Modifier) {
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .let { mod ->
-                                mod.then(
-                                    Modifier.padding(vertical = 2.dp)
-                                )
-                            },
+                            .clickable { appState.search(suggestion) }
+                            .padding(vertical = 2.dp),
                     )
                 }
             }

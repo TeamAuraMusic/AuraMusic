@@ -51,6 +51,17 @@ fun SettingsScreen(appState: AppState, modifier: Modifier = Modifier) {
             }
         }
 
+        item {
+            SettingsSwitch(
+                title    = "Dynamic theme",
+                subtitle = "Tint the app with the colours of the playing cover art",
+                checked  = settings.dynamicTheme,
+                onCheckedChange = {
+                    appState.updateSettings { s -> s.copy(dynamicTheme = it) }
+                },
+            )
+        }
+
         // ── Audio ─────────────────────────────────────────────────────────────
         item {
             Spacer(Modifier.height(16.dp))

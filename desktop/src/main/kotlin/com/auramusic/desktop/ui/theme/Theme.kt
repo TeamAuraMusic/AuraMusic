@@ -7,6 +7,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import com.materialkolor.PaletteStyle
+import com.materialkolor.dynamiccolor.ColorSpec
+import com.materialkolor.rememberDynamicColorScheme
 
 // ── AuraMusic brand palette ──────────────────────────────────────────────────
 
@@ -82,12 +85,36 @@ val BlackColorScheme = DarkColorScheme.copy(
 @Composable
 fun AuraMusicTheme(
     theme: AppTheme = AppTheme.DARK,
+    dynamicSeed: Color? = null,
     content: @Composable () -> Unit,
 ) {
-    val colors = when (theme) {
+    val base = when (theme) {
         AppTheme.DARK  -> DarkColorScheme
         AppTheme.LIGHT -> LightColorScheme
         AppTheme.BLACK -> BlackColorScheme
+    }
+    // When a seed colour from the playing artwork is available, generate the whole
+    // Material scheme from it (same generator the mobile app uses) so the app takes
+    // on the colours of the current cover art.
+    val colors = if (dynamicSeed != null) {
+        val scheme = rememberDynamicColorScheme(
+            seedColor = dynamicSeed,
+            isDark = theme != AppTheme.LIGHT,
+            style = PaletteStyle.TonalSpot,
+            specVersion = ColorSpec.SpecVersion.SPEC_2025,
+        )
+        if (theme == AppTheme.BLACK) {
+            scheme.copy(
+                background = Color.Black,
+                surface = Color(0xFF0A0A0A),
+                surfaceContainer = Color(0xFF111111),
+                surfaceContainerHigh = Color(0xFF181818),
+            )
+        } else {
+            scheme
+        }
+    } else {
+        base
     }
     CompositionLocalProvider(LocalAppTheme provides theme) {
         MaterialTheme(

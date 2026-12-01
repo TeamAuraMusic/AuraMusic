@@ -20,7 +20,9 @@ private interface MpvLib : Library {
     fun mpv_create(): Pointer?
     fun mpv_initialize(ctx: Pointer): Int
     fun mpv_set_option_string(ctx: Pointer, name: String, value: String): Int
-    fun mpv_command(ctx: Pointer, args: Array<String>): Int
+    // mpv expects a NULL-terminated char**; JNA only appends the terminator for
+    // String? arrays, so the trailing null is added explicitly in command().
+    fun mpv_command(ctx: Pointer, args: Array<String?>): Int
     fun mpv_get_property_string(ctx: Pointer, name: String): Pointer?
     fun mpv_free(ptr: Pointer)
     fun mpv_set_property_string(ctx: Pointer, name: String, value: String): Int
@@ -142,7 +144,7 @@ class MpvPlayer {
     }
 
     private fun command(handle: Pointer, vararg args: String) {
-        val rc = MpvLib.INSTANCE.mpv_command(handle, arrayOf(*args))
+        val rc = MpvLib.INSTANCE.mpv_command(handle, arrayOf(*args, null))
         if (rc < 0) throw IllegalStateException("${args.firstOrNull()}: ${describe(rc)}")
     }
 
@@ -151,12 +153,14 @@ class MpvPlayer {
 
     fun play(url: String, title: String) {
         val handle = ctx ?: return
+        _error.value = null
+        // media-title is read-only in mpv; the writable option is force-media-title.
+        // A failure to set the display title must never abort the load itself.
+        runCatching { setProperty(handle, "force-media-title", title) }
         runCatching {
-            setProperty(handle, "media-title", title)
             command(handle, "loadfile", url, "replace")
             setProperty(handle, "pause", "no")
             _title.value = title
-            _error.value = null
         }.onFailure { _error.value = "Playback failed: ${it.message}" }
     }
 

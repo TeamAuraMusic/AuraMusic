@@ -37,6 +37,14 @@ data class PlayerState(
     val hasTrack: Boolean get() = currentItem != null
 }
 
+// ── Home recommendations ──────────────────────────────────────────────────────
+
+/** "Similar to <artist>" row derived from the most recently played track. */
+data class SimilarTo(
+    val title: String,
+    val songs: List<SongItem>,
+)
+
 // ── Search ────────────────────────────────────────────────────────────────────
 
 enum class SearchFilter(val label: String) {
@@ -60,6 +68,8 @@ enum class LibraryTab(val label: String) {
 
 data class AppSettings(
     val theme: AppTheme         = AppTheme.DARK,
+    /** Tint the whole app with the dominant colour of the playing cover art. */
+    val dynamicTheme: Boolean   = true,
     val audioNormalize: Boolean = false,
     val skipSilence: Boolean    = false,
     val defaultVolume: Int      = 100,

@@ -278,6 +278,9 @@ dependencies {
     // Animation support (AnimatedContent, AnimatedVisibility, slideIn/Out)
     implementation(compose.animation)
 
+    // ── Dynamic colour schemes from artwork seed colours ─────────────────────
+    implementation(libs.materialKolor)
+
     // ── Coroutines ────────────────────────────────────────────────────────────
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.swing)

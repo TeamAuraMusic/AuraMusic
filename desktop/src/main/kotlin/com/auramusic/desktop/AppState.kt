@@ -1,9 +1,11 @@
 package com.auramusic.desktop
 
 import com.auramusic.desktop.data.MusicRepository
+import com.auramusic.desktop.data.PlayHistoryRepository
 import com.auramusic.desktop.data.PlayerController
 import com.auramusic.desktop.domain.AppSettings
 import com.auramusic.desktop.domain.SearchFilter
+import com.auramusic.desktop.domain.SimilarTo
 import com.auramusic.desktop.navigation.NavController
 import com.auramusic.desktop.navigation.Screen
 import com.auramusic.innertube.models.AlbumItem
@@ -14,8 +16,12 @@ import com.auramusic.innertube.models.YTItem
 import com.auramusic.innertube.pages.HomePage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,9 +37,14 @@ import kotlinx.coroutines.launch
  *  - Settings and cross-cutting UI state.
  */
 class AppState {
-    val nav    = NavController()
-    val player = PlayerController()
-    val music  = MusicRepository()
+    val nav     = NavController()
+    val history = PlayHistoryRepository()
+    val player  = PlayerController(onSongPlayed = { song ->
+        history.record(song)
+        refreshPersonalized()
+        maybeLoadSimilar()
+    })
+    val music   = MusicRepository()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -57,6 +68,31 @@ class AppState {
     private val _homeError = MutableStateFlow<String?>(null)
     val homeError: StateFlow<String?> = _homeError.asStateFlow()
 
+    // ── Personalised home rows (mirrors the mobile home screen) ───────────────
+
+    private val _quickPicks = MutableStateFlow<List<SongItem>>(emptyList())
+    val quickPicks: StateFlow<List<SongItem>> = _quickPicks.asStateFlow()
+
+    private val _keepListening = MutableStateFlow<List<SongItem>>(emptyList())
+    val keepListening: StateFlow<List<SongItem>> = _keepListening.asStateFlow()
+
+    private val _forgottenFavorites = MutableStateFlow<List<SongItem>>(emptyList())
+    val forgottenFavorites: StateFlow<List<SongItem>> = _forgottenFavorites.asStateFlow()
+
+    private val _speedDial = MutableStateFlow<List<SongItem>>(emptyList())
+    val speedDial: StateFlow<List<SongItem>> = _speedDial.asStateFlow()
+
+    private val _similarTo = MutableStateFlow<SimilarTo?>(null)
+    val similarTo: StateFlow<SimilarTo?> = _similarTo.asStateFlow()
+
+    private val _communityPlaylists = MutableStateFlow<List<PlaylistItem>>(emptyList())
+    val communityPlaylists: StateFlow<List<PlaylistItem>> = _communityPlaylists.asStateFlow()
+
+    /** YouTube's own quick picks, used to pad the personalised rows. */
+    private var ytQuickPicks: List<SongItem> = emptyList()
+    private var similarSeedId: String? = null
+    private var similarJob: Job? = null
+
     fun loadHome() {
         if (_homeLoading.value) return
         _homeLoading.value = true
@@ -64,9 +100,68 @@ class AppState {
         scope.launch {
             music.getHomeSections()
                 .onSuccess { _homeSections.value = it }
-                .onFailure { _homeError.value = "Could not load home: ${it.message}" }
+                .onFailure {
+                    _homeError.value = "Could not load home: ${it.message}"
+                }
+            val feedQuickPicks = _homeSections.value
+                .flatMap { it.items }
+                .filterIsInstance<SongItem>()
+                .distinctBy { it.id }
+                .take(20)
+            rebuildPersonalized(feedQuickPicks)
+            maybeLoadSimilar(force = true)
+            loadCommunityPlaylists()
             _homeLoading.value = false
         }
+    }
+
+    /** Recomputes the history-based rows without re-fetching the YouTube feed. */
+    private fun refreshPersonalized() = rebuildPersonalized()
+
+    private fun rebuildPersonalized(fallback: List<SongItem>? = null) {
+        if (!fallback.isNullOrEmpty()) ytQuickPicks = fallback
+        val keep = history.recent(12)
+        val quick = (history.mostPlayed(20) + ytQuickPicks).distinctBy { it.id }.take(20)
+        _keepListening.value = keep
+        _quickPicks.value = quick
+        _forgottenFavorites.value = history.forgotten(12)
+        _speedDial.value = (keep + quick).distinctBy { it.id }.take(12)
+    }
+
+    private fun maybeLoadSimilar(force: Boolean = false) {
+        val seed = history.mostRecent()
+        if (seed == null) {
+            _similarTo.value = null
+            similarSeedId = null
+            return
+        }
+        if (!force && seed.id == similarSeedId) return
+        similarSeedId = seed.id
+        similarJob?.cancel()
+        similarJob = scope.launch {
+            music.getSimilarSongs(seed.id).onSuccess { songs ->
+                if (songs.isNotEmpty()) {
+                    _similarTo.value = SimilarTo(
+                        title = seed.artists.firstOrNull()?.name ?: seed.title,
+                        songs = songs,
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun loadCommunityPlaylists() {
+        val seeds = history.topArtistIds(3)
+        if (seeds.isEmpty()) {
+            _communityPlaylists.value = emptyList()
+            return
+        }
+        val found = coroutineScope {
+            seeds.map { id ->
+                async { music.getCommunityPlaylists(id).getOrDefault(emptyList()) }
+            }.awaitAll()
+        }
+        _communityPlaylists.value = found.flatten().distinctBy { it.id }.take(12)
     }
 
     // ── Search ────────────────────────────────────────────────────────────────

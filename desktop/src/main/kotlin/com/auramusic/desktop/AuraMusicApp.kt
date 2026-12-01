@@ -19,6 +19,7 @@ import com.auramusic.desktop.navigation.Screen
 import com.auramusic.desktop.ui.components.MiniPlayerBar
 import com.auramusic.desktop.ui.components.SidebarNav
 import com.auramusic.desktop.ui.screens.*
+import com.auramusic.desktop.ui.theme.ArtworkColors
 import com.auramusic.desktop.ui.theme.AuraMusicTheme
 
 /**
@@ -51,7 +52,23 @@ fun AuraMusicApp() {
     val queueOpen       by appState.queuePanelOpen.collectAsState()
     val playerState     by appState.player.playerState.collectAsState()
 
-    AuraMusicTheme(theme = settings.theme) {
+    // Follow the playing cover art: extract its dominant colour and seed the
+    // Material scheme with it, like the mobile app's dynamic theme.
+    val artworkUrl = playerState.currentItem?.song?.thumbnail
+    var dynamicSeed by remember { mutableStateOf<androidx.compose.ui.graphics.Color?>(null) }
+    LaunchedEffect(settings.dynamicTheme, artworkUrl) {
+        if (!settings.dynamicTheme) {
+            dynamicSeed = null
+            return@LaunchedEffect
+        }
+        if (artworkUrl.isNullOrBlank()) {
+            dynamicSeed = null
+            return@LaunchedEffect
+        }
+        ArtworkColors.extract(artworkUrl)?.let { dynamicSeed = it }
+    }
+
+    AuraMusicTheme(theme = settings.theme, dynamicSeed = dynamicSeed) {
         Surface(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.fillMaxSize()) {
 
