@@ -123,9 +123,9 @@ fun HomeScreen(appState: AppState, modifier: Modifier = Modifier) {
                     ) {
                         items(section.items.take(12)) { item ->
                             when (item) {
-                                is AlbumItem   -> AlbumCard(item)   { /* TODO: open album */ }
-                                is ArtistItem  -> ArtistCard(item)  { /* TODO: open artist */ }
-                                is PlaylistItem -> PlaylistCard(item) { /* TODO: open playlist */ }
+                                is AlbumItem    -> AlbumCard(item)    { appState.openAlbum(item) }
+                                is ArtistItem   -> ArtistCard(item)   { appState.openArtist(item) }
+                                is PlaylistItem -> PlaylistCard(item) { appState.openPlaylist(item) }
                                 else -> {}
                             }
                         }

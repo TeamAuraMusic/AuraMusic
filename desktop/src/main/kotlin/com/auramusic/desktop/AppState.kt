@@ -5,6 +5,10 @@ import com.auramusic.desktop.data.PlayerController
 import com.auramusic.desktop.domain.AppSettings
 import com.auramusic.desktop.domain.SearchFilter
 import com.auramusic.desktop.navigation.NavController
+import com.auramusic.desktop.navigation.Screen
+import com.auramusic.innertube.models.AlbumItem
+import com.auramusic.innertube.models.ArtistItem
+import com.auramusic.innertube.models.PlaylistItem
 import com.auramusic.innertube.models.SongItem
 import com.auramusic.innertube.models.YTItem
 import com.auramusic.innertube.pages.HomePage
@@ -138,6 +142,68 @@ class AppState {
 
     fun toggleQueuePanel() { _queuePanelOpen.value = !_queuePanelOpen.value }
     fun closeQueuePanel()  { _queuePanelOpen.value = false }
+
+    // ── Detail pages ──────────────────────────────────────────────────────────
+
+    private val _detailSongs   = MutableStateFlow<List<SongItem>>(emptyList())
+    val detailSongs: StateFlow<List<SongItem>> = _detailSongs.asStateFlow()
+
+    private val _detailLoading = MutableStateFlow(false)
+    val detailLoading: StateFlow<Boolean> = _detailLoading.asStateFlow()
+
+    private val _detailError   = MutableStateFlow<String?>(null)
+    val detailError: StateFlow<String?> = _detailError.asStateFlow()
+
+    fun openAlbum(album: AlbumItem) {
+        _detailSongs.value = emptyList()
+        _detailLoading.value = true
+        _detailError.value = null
+        nav.navigate(Screen.AlbumDetail(album))
+        scope.launch {
+            music.getAlbumSongs(album.browseId)
+                .onSuccess { _detailSongs.value = it }
+                .onFailure { _detailError.value = "Could not load album: ${it.message}" }
+            _detailLoading.value = false
+        }
+    }
+
+    fun openPlaylist(playlist: PlaylistItem) {
+        _detailSongs.value = emptyList()
+        _detailLoading.value = true
+        _detailError.value = null
+        nav.navigate(Screen.PlaylistDetail(playlist))
+        scope.launch {
+            music.getPlaylistSongs(playlist.id)
+                .onSuccess { _detailSongs.value = it }
+                .onFailure { _detailError.value = "Could not load playlist: ${it.message}" }
+            _detailLoading.value = false
+        }
+    }
+
+    fun openArtist(artist: ArtistItem) {
+        _detailSongs.value = emptyList()
+        _detailLoading.value = true
+        _detailError.value = null
+        nav.navigate(Screen.ArtistDetail(artist))
+        scope.launch {
+            music.getArtistSongs(artist.id)
+                .onSuccess { items ->
+                    _detailSongs.value = items.filterIsInstance<SongItem>()
+                }
+                .onFailure { _detailError.value = "Could not load artist: ${it.message}" }
+            _detailLoading.value = false
+        }
+    }
+
+    /** Open whatever collection a mixed row (search/carousel) represents. */
+    fun openItem(item: YTItem) {
+        when (item) {
+            is AlbumItem    -> openAlbum(item)
+            is ArtistItem   -> openArtist(item)
+            is PlaylistItem -> openPlaylist(item)
+            else            -> Unit
+        }
+    }
 
     // ── Convenience ───────────────────────────────────────────────────────────
 

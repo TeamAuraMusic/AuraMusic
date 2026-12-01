@@ -1,8 +1,12 @@
 package com.auramusic.desktop.navigation
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.auramusic.innertube.models.AlbumItem
+import com.auramusic.innertube.models.ArtistItem
+import com.auramusic.innertube.models.PlaylistItem
 
 /** Every top-level destination plus the full-screen now-playing overlay. */
 sealed class Screen {
@@ -12,13 +16,21 @@ sealed class Screen {
     object NowPlaying : Screen()
     object Settings   : Screen()
 
+    /** Collection detail pages opened from Home / Search / Library. */
+    data class AlbumDetail(val album: AlbumItem)       : Screen()
+    data class ArtistDetail(val artist: ArtistItem)    : Screen()
+    data class PlaylistDetail(val playlist: PlaylistItem) : Screen()
+
     /** Route name used for display/debugging. */
     val label: String get() = when (this) {
-        is Home       -> "Home"
-        is Search     -> "Search"
-        is Library    -> "Library"
-        is NowPlaying -> "Now Playing"
-        is Settings   -> "Settings"
+        is Home           -> "Home"
+        is Search         -> "Search"
+        is Library        -> "Library"
+        is NowPlaying     -> "Now Playing"
+        is Settings       -> "Settings"
+        is AlbumDetail    -> album.title
+        is ArtistDetail   -> artist.title
+        is PlaylistDetail -> playlist.title
     }
 }
 
@@ -26,9 +38,8 @@ sealed class Screen {
  * Minimal navigation controller for Compose Desktop.
  *
  * Desktop uses a persistent three-pane layout (sidebar + content + player panel),
- * so we don't need a full back-stack router. The sidebar destinations are tracked
- * as [current], and [isNowPlayingExpanded] controls the full-screen now-playing
- * overlay that slides up from the mini-player.
+ * so we only keep a lightweight back stack for detail pages. [isNowPlayingExpanded]
+ * controls the full-screen now-playing overlay that slides up from the mini-player.
  */
 class NavController {
     var current by mutableStateOf<Screen>(Screen.Home)
@@ -37,14 +48,26 @@ class NavController {
     var isNowPlayingExpanded by mutableStateOf(false)
         private set
 
-    /** Navigate to a sidebar destination. */
+    private val history = mutableStateListOf<Screen>()
+
+    val canGoBack: Boolean get() = history.isNotEmpty()
+
+    /** Navigate to a destination, remembering where we came from. */
     fun navigate(screen: Screen) {
         if (screen is Screen.NowPlaying) {
             isNowPlayingExpanded = true
             return
         }
-        isNowPlayingExpanded = false
+        if (screen == current) return
+        history.add(current)
         current = screen
+        isNowPlayingExpanded = false
+    }
+
+    /** Go back one step; falls back to Home. */
+    fun back() {
+        isNowPlayingExpanded = false
+        current = history.removeLastOrNull() ?: Screen.Home
     }
 
     /** Open the full now-playing screen. */
@@ -65,3 +88,9 @@ val SidebarDestinations = listOf(
     Screen.Library,
     Screen.Settings,
 )
+
+/** True for the persistent sidebar destinations, false for detail pages. */
+fun Screen.isSidebarDestination(): Boolean = this is Screen.Home ||
+    this is Screen.Search ||
+    this is Screen.Library ||
+    this is Screen.Settings

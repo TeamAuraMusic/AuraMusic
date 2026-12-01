@@ -76,19 +76,25 @@ fun AuraMusicApp() {
                                 modifier = Modifier.fillMaxSize(),
                             ) { screen ->
                                 when (screen) {
-                                    is Screen.Home     -> HomeScreen(
+                                    is Screen.Home            -> HomeScreen(
                                         appState = appState,
                                         modifier = Modifier.fillMaxSize(),
                                     )
-                                    is Screen.Search   -> SearchScreen(
+                                    is Screen.Search          -> SearchScreen(
                                         appState = appState,
                                         modifier = Modifier.fillMaxSize(),
                                     )
-                                    is Screen.Library  -> LibraryScreen(
+                                    is Screen.Library         -> LibraryScreen(
                                         appState = appState,
                                         modifier = Modifier.fillMaxSize(),
                                     )
-                                    is Screen.Settings -> SettingsScreen(
+                                    is Screen.Settings        -> SettingsScreen(
+                                        appState = appState,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                    is Screen.AlbumDetail,
+                                    is Screen.ArtistDetail,
+                                    is Screen.PlaylistDetail -> CollectionScreen(
                                         appState = appState,
                                         modifier = Modifier.fillMaxSize(),
                                     )

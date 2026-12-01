@@ -10,16 +10,17 @@ import androidx.compose.ui.graphics.Color
 
 // ── AuraMusic brand palette ──────────────────────────────────────────────────
 
-val AuraPurple      = Color(0xFF7C4DFF)
-val AuraPurpleLight = Color(0xFFB47CFF)
-val AuraPurpleDark  = Color(0xFF4A00C8)
-val AuraDeepBlack   = Color(0xFF0A0A0F)
-val AuraSurface     = Color(0xFF141420)
-val AuraSurface2    = Color(0xFF1E1E2E)
-val AuraOnSurface   = Color(0xFFE0E0F0)
-val AuraSubtle      = Color(0xFF8888AA)
-val AuraError       = Color(0xFFCF6679)
-val AuraGreen       = Color(0xFF4CAF50)
+val AuraPurple      = Color(0xFF8B5CF6)
+val AuraPurpleLight = Color(0xFFC4B5FD)
+val AuraPurpleDark  = Color(0xFF5B21B6)
+val AuraDeepBlack   = Color(0xFF0B0B12)
+val AuraSurface     = Color(0xFF121220)
+val AuraSurface2    = Color(0xFF1C1C2E)
+val AuraSurface3    = Color(0xFF262640)
+val AuraOnSurface   = Color(0xFFEDEDF7)
+val AuraSubtle      = Color(0xFF9A9AB8)
+val AuraError       = Color(0xFFF87171)
+val AuraGreen       = Color(0xFF4ADE80)
 
 // ── Color schemes ─────────────────────────────────────────────────────────────
 
@@ -36,27 +37,33 @@ val DarkColorScheme = darkColorScheme(
     onSurface          = AuraOnSurface,
     surfaceVariant     = AuraSurface2,
     onSurfaceVariant   = AuraSubtle,
+    surfaceContainer   = AuraSurface2,
+    surfaceContainerHigh = AuraSurface3,
     error              = AuraError,
-    onError            = Color.White,
-    outline            = Color(0xFF44445A),
+    onError            = Color(0xFF2A0A0A),
+    outline            = Color(0xFF3A3A56),
+    outlineVariant     = Color(0xFF2A2A42),
 )
 
 val LightColorScheme = lightColorScheme(
     primary            = AuraPurpleDark,
     onPrimary          = Color.White,
-    primaryContainer   = Color(0xFFEADDFF),
+    primaryContainer   = Color(0xFFEDE9FE),
     onPrimaryContainer = AuraPurpleDark,
     secondary          = AuraPurple,
     onSecondary        = Color.White,
-    background         = Color(0xFFF6F5FF),
-    onBackground       = Color(0xFF1A1A2E),
+    background         = Color(0xFFF7F6FC),
+    onBackground       = Color(0xFF14142B),
     surface            = Color.White,
-    onSurface          = Color(0xFF1A1A2E),
-    surfaceVariant     = Color(0xFFECE8F4),
-    onSurfaceVariant   = Color(0xFF4A4760),
-    error              = Color(0xFFB00020),
+    onSurface          = Color(0xFF14142B),
+    surfaceVariant     = Color(0xFFF0EEF9),
+    onSurfaceVariant   = Color(0xFF5A5872),
+    surfaceContainer   = Color(0xFFFAF9FE),
+    surfaceContainerHigh = Color(0xFFF1EFFA),
+    error              = Color(0xFFB91C1C),
     onError            = Color.White,
-    outline            = Color(0xFFB0AECC),
+    outline            = Color(0xFFC9C5DD),
+    outlineVariant     = Color(0xFFE6E3F0),
 )
 
 // ── Theme mode ────────────────────────────────────────────────────────────────
@@ -67,7 +74,9 @@ val LocalAppTheme = staticCompositionLocalOf { AppTheme.DARK }
 
 val BlackColorScheme = DarkColorScheme.copy(
     background = Color.Black,
-    surface    = Color(0xFF0D0D0D),
+    surface    = Color(0xFF0A0A0A),
+    surfaceContainer = Color(0xFF111111),
+    surfaceContainerHigh = Color(0xFF181818),
 )
 
 @Composable

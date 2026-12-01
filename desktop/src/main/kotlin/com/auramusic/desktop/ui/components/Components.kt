@@ -36,9 +36,8 @@ import com.auramusic.innertube.models.YTItem
 // ── Artwork placeholder ───────────────────────────────────────────────────────
 
 /**
- * Displays album/song artwork loaded from a URL.
- * Falls back to a music-note placeholder when no URL is provided or load fails.
- * Uses AsyncImage from Coil 3 when available; falls back to a gradient box.
+ * Displays album/song artwork loaded from a URL using Coil 3 AsyncImage.
+ * Falls back to a gradient box with a music-note icon when URL is missing or load fails.
  */
 @Composable
 fun ArtworkImage(
@@ -48,26 +47,35 @@ fun ArtworkImage(
     cornerRadius: Int = 8,
 ) {
     val shape = RoundedCornerShape(cornerRadius.dp)
-    Box(
-        modifier = modifier
-            .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.primaryContainer,
-                        MaterialTheme.colorScheme.surfaceVariant,
+    if (url.isNullOrBlank()) {
+        // No URL: show gradient placeholder with music-note icon
+        Box(
+            modifier = modifier
+                .clip(shape)
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.primaryContainer,
+                            MaterialTheme.colorScheme.surfaceVariant,
+                        )
                     )
-                )
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        // Coil AsyncImage would go here once coil-compose is on the desktop CP.
-        // For now we render a placeholder icon — the URL is kept for future use.
-        Icon(
-            imageVector = Icons.Filled.MusicNote,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.MusicNote,
+                contentDescription = contentDescription,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                modifier = Modifier.size(32.dp),
+            )
+        }
+    } else {
+        // Use Coil 3 AsyncImage for actual loading
+        coil3.compose.AsyncImage(
+            model = url,
             contentDescription = contentDescription,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-            modifier = Modifier.size(32.dp),
+            modifier = modifier.clip(shape),
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
         )
     }
 }
@@ -399,35 +407,116 @@ fun SidebarNav(
     onNavigate: (Screen) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    NavigationRail(
-        modifier = modifier,
-        containerColor = MaterialTheme.colorScheme.surface,
-        header = {
-            Spacer(Modifier.height(8.dp))
-            Icon(
-                Icons.Filled.MusicNote,
-                contentDescription = "AuraMusic",
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .padding(vertical = 12.dp)
-                    .size(28.dp),
-            )
-        },
+    Surface(
+        modifier = modifier.fillMaxHeight().width(228.dp),
+        color = MaterialTheme.colorScheme.surface,
     ) {
-        SidebarDestinations.forEach { screen ->
-            val selected = current == screen
-            NavigationRailItem(
-                selected = selected,
-                onClick = { onNavigate(screen) },
-                icon = {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 14.dp, vertical = 18.dp),
+        ) {
+            // ── Brand lockup ──────────────────────────────────────────────
+            Row(
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    MaterialTheme.colorScheme.primary,
+                                    MaterialTheme.colorScheme.tertiary,
+                                )
+                            )
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Icon(
-                        imageVector = screenIcon(screen, selected),
-                        contentDescription = screen.label,
+                        Icons.Filled.MusicNote,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),
                     )
-                },
-                label = { Text(screen.label, style = MaterialTheme.typography.labelSmall) },
+                }
+                Spacer(Modifier.width(11.dp))
+                Text(
+                    text = "AuraMusic",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+
+            Spacer(Modifier.height(26.dp))
+
+            // ── Destinations ─────────────────────────────────────────────
+            SidebarDestinations.forEach { screen ->
+                SidebarItem(
+                    screen   = screen,
+                    selected = current == screen,
+                    onClick  = { onNavigate(screen) },
+                )
+                Spacer(Modifier.height(2.dp))
+            }
+
+            Spacer(Modifier.weight(1f))
+
+            Text(
+                text = "v1.0 · Desktop",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                modifier = Modifier.padding(start = 8.dp, bottom = 4.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun SidebarItem(
+    screen: Screen,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val bg by animateColorAsState(
+        targetValue = when {
+            selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+            hovered  -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
+            else     -> Color.Transparent
+        },
+        animationSpec = tween(150),
+        label = "sidebarItemBg",
+    )
+    val contentColor = if (selected) MaterialTheme.colorScheme.primary
+                       else MaterialTheme.colorScheme.onSurfaceVariant
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(bg)
+            .hoverable(interaction)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = screenIcon(screen, selected),
+            contentDescription = screen.label,
+            tint = contentColor,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = screen.label,
+            style = MaterialTheme.typography.titleSmall,
+            color = if (selected) MaterialTheme.colorScheme.onSurface
+                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f),
+        )
     }
 }
 

@@ -18,6 +18,9 @@ import com.auramusic.desktop.AppState
 import com.auramusic.desktop.domain.SearchFilter
 import com.auramusic.desktop.ui.components.SongRow
 import com.auramusic.desktop.ui.components.YTItemRow
+import com.auramusic.innertube.models.AlbumItem
+import com.auramusic.innertube.models.ArtistItem
+import com.auramusic.innertube.models.PlaylistItem
 import com.auramusic.innertube.models.SongItem
 
 @Composable
@@ -155,7 +158,15 @@ fun SearchScreen(appState: AppState, modifier: Modifier = Modifier) {
                 } else {
                     YTItemRow(
                         item = item,
-                        onPlay = { /* TODO: open album/artist/playlist detail */ },
+                        onPlay = {
+                        when (item) {
+                            is AlbumItem    -> appState.openAlbum(item)
+                            is ArtistItem   -> appState.openArtist(item)
+                            is PlaylistItem -> appState.openPlaylist(item)
+                            is SongItem     -> appState.playSong(item)
+                            else            -> Unit
+                        }
+                    },
                     )
                 }
                 if (idx < results.lastIndex) {
