@@ -1,6 +1,7 @@
 package com.auramusic.desktop.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -388,12 +390,24 @@ fun MiniPlayerBar(
                     Spacer(Modifier.width(8.dp))
                     IconButton(onClick = onToggleQueue) {
                         Icon(
-                            Icons.Filled.QueueMusic,
+                            Icons.AutoMirrored.Filled.QueueMusic,
                             contentDescription = "Queue",
                             modifier = Modifier.size(20.dp),
                         )
                     }
                 }
+            }
+
+            // Surface playback failures instead of a silent 0:00.
+            state.error?.let { err ->
+                Text(
+                    text = err,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp),
+                )
             }
         }
     }
@@ -407,18 +421,30 @@ fun SidebarNav(
     onNavigate: (Screen) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Auto-collapse into an icon rail and expand when the pointer hovers over it.
+    val interaction = remember { MutableInteractionSource() }
+    val expanded by interaction.collectIsHoveredAsState()
+    val sidebarWidth by animateDpAsState(
+        targetValue = if (expanded) 228.dp else 64.dp,
+        animationSpec = tween(220),
+        label = "sidebarWidth",
+    )
+
     Surface(
-        modifier = modifier.fillMaxHeight().width(228.dp),
+        modifier = modifier
+            .fillMaxHeight()
+            .width(sidebarWidth)
+            .hoverable(interaction),
         color = MaterialTheme.colorScheme.surface,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 14.dp, vertical = 18.dp),
+                .padding(horizontal = if (expanded) 14.dp else 10.dp, vertical = 18.dp),
         ) {
             // ── Brand lockup ──────────────────────────────────────────────
             Row(
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = if (expanded) 6.dp else 0.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
@@ -442,12 +468,15 @@ fun SidebarNav(
                         modifier = Modifier.size(20.dp),
                     )
                 }
-                Spacer(Modifier.width(11.dp))
-                Text(
-                    text = "AuraMusic",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
+                if (expanded) {
+                    Spacer(Modifier.width(11.dp))
+                    Text(
+                        text = "AuraMusic",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                    )
+                }
             }
 
             Spacer(Modifier.height(26.dp))
@@ -455,21 +484,24 @@ fun SidebarNav(
             // ── Destinations ─────────────────────────────────────────────
             SidebarDestinations.forEach { screen ->
                 SidebarItem(
-                    screen   = screen,
-                    selected = current == screen,
-                    onClick  = { onNavigate(screen) },
+                    screen     = screen,
+                    selected   = current == screen,
+                    showLabel  = expanded,
+                    onClick    = { onNavigate(screen) },
                 )
                 Spacer(Modifier.height(2.dp))
             }
 
             Spacer(Modifier.weight(1f))
 
-            Text(
-                text = "v1.0 · Desktop",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                modifier = Modifier.padding(start = 8.dp, bottom = 4.dp),
-            )
+            if (expanded) {
+                Text(
+                    text = "v1.0 · Desktop",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.padding(start = 8.dp, bottom = 4.dp),
+                )
+            }
         }
     }
 }
@@ -478,6 +510,7 @@ fun SidebarNav(
 private fun SidebarItem(
     screen: Screen,
     selected: Boolean,
+    showLabel: Boolean,
     onClick: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -510,13 +543,16 @@ private fun SidebarItem(
             tint = contentColor,
             modifier = Modifier.size(20.dp),
         )
-        Spacer(Modifier.width(12.dp))
-        Text(
-            text = screen.label,
-            style = MaterialTheme.typography.titleSmall,
-            color = if (selected) MaterialTheme.colorScheme.onSurface
-                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f),
-        )
+        if (showLabel) {
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = screen.label,
+                style = MaterialTheme.typography.titleSmall,
+                color = if (selected) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f),
+                maxLines = 1,
+            )
+        }
     }
 }
 

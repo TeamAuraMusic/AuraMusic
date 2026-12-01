@@ -1,6 +1,5 @@
 package com.auramusic.paxsenix
 
-import android.content.Context
 import com.auramusic.paxsenix.models.AppleMusicSearchResponse
 import com.auramusic.paxsenix.models.LyricsResponse
 import com.auramusic.paxsenix.models.SearchResult
@@ -28,13 +27,11 @@ object Paxsenix {
     private var client: HttpClient? = null
     private var appVersion: String = "Unknown"
 
-    fun init(context: Context) {
+    fun init(appVersionName: String = "Unknown") {
         if (client != null) return
         synchronized(this) {
             if (client != null) return
-            appVersion = try {
-                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "Unknown"
-            } catch (_: Exception) { "Unknown" }
+            appVersion = appVersionName.ifBlank { "Unknown" }
 
             client = HttpClient(CIO) {
                 install(HttpTimeout) {

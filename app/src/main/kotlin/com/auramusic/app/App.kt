@@ -92,7 +92,7 @@ class App : Application(), SingletonImageLoader.Factory {
         CrashHandler.install(this)
 
         // Initialize Paxsenix synchronously so lyrics can be fetched immediately
-        com.auramusic.paxsenix.Paxsenix.init(this)
+        com.auramusic.paxsenix.Paxsenix.init(BuildConfig.VERSION_NAME)
 
         // Playback resolves video streams from wherever it is called - the overlay, a
         // resumed watch, autoplay - and each of those has to be able to tell that a

@@ -30,22 +30,28 @@ private interface MpvLib : Library {
 
     companion object {
         val INSTANCE: MpvLib by lazy {
-            val explicit = System.getProperty("auramusic.mpv.library") ?: System.getenv("MPV_LIBRARY")
-            if (!explicit.isNullOrBlank()) {
-                Native.load(explicit, MpvLib::class.java)
-            } else {
-                // Compose Desktop points this at the packaged app resources dir.
-                val resources = System.getProperty("compose.application.resources.dir")
-                val candidates = listOfNotNull(
-                    resources?.let { "$it${File.separator}mpv-2.dll" },
-                    resources?.let { "$it${File.separator}libmpv-2.dll" },
-                    resources?.let { "$it${File.separator}libmpv.so" },
-                    resources?.let { "$it${File.separator}libmpv.dylib" },
-                )
-                candidates.firstOrNull { File(it).exists() }
-                    ?.let { Native.load(it, MpvLib::class.java) }
-                    ?: Native.load("mpv", MpvLib::class.java)
+            // Extracts the bundled libmpv (packaged by syncMpvRuntime) on first use.
+            MpvRuntime.ensure()
+            val options = mapOf<String, Any>(Library.OPTION_STRING_ENCODING to "UTF-8")
+            val failures = mutableListOf<String>()
+
+            MpvRuntime.resolveLibraryPath()?.let { path ->
+                runCatching { Native.load(path.absolutePath, MpvLib::class.java, options) }
+                    .onSuccess { return@lazy it }
+                    .onFailure { failures += "${path.absolutePath}: ${it.message}" }
             }
+
+            // Development fallback: a system-installed libmpv.
+            for (name in MpvRuntime.systemLibraryNames()) {
+                runCatching { Native.load(name, MpvLib::class.java, options) }
+                    .onSuccess { return@lazy it }
+                    .onFailure { failures += "$name: ${it.message}" }
+            }
+
+            val detail = failures.joinToString("\n") { "  - $it" }
+            throw IllegalStateException(
+                "libmpv could not be loaded. Rebuild with the bundled runtime.\n$detail",
+            )
         }
     }
 }
