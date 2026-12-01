@@ -90,12 +90,24 @@ compose.desktop.application {
         packageVersion = desktopVersionName
         vendor         = "AuraMusic"
         copyright      = "GPL-3.0"
+        // App icon shown on the desktop shortcut, Start menu and in the installer.
+        // Each platform gets its own pre-rendered icon (see resources/aura_icon.*).
 
         windows {
             menu        = true
             shortcut    = true
             dirChooser  = true
             upgradeUuid = "6B5A84F0-6A3C-4D2E-9E11-6A6B4E2A1F7C"
+            // Icon used by the .exe, Start-menu entry, desktop shortcut and MSI installer.
+            iconFile.set(layout.projectDirectory.file("resources/aura_icon.ico"))
+        }
+
+        macOS {
+            iconFile.set(layout.projectDirectory.file("resources/aura_icon.icns"))
+        }
+
+        linux {
+            iconFile.set(layout.projectDirectory.file("resources/aura_icon.png"))
         }
     }
 

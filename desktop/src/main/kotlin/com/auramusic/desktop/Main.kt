@@ -1,5 +1,6 @@
 package com.auramusic.desktop
 
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
@@ -25,6 +26,7 @@ fun main() {
             onCloseRequest = ::exitApplication,
             title = "AuraMusic",
             state = windowState,
+            icon = painterResource("aura_icon_256.png"),
         ) {
             AuraMusicApp()
         }
