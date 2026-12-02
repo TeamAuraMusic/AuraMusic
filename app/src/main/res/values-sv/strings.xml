@@ -750,7 +750,7 @@
     <string name="clear_search_history">Rensa sökhistoriken</string>
     <string name="clear_search_history_confirm">Vill du verkligen rensa hela sökhistoriken?</string>
     <string name="use_login_for_browse">Använd inloggning när du bläddrar bland innehåll</string>
-    <string name="use_login_for_browse_desc">Det kan påverka vilket innehåll du ser. Om du till exempel loggar in med ett Premium-konto visas även album som bara är tillgängliga med Premium..</string>
+    <string name="use_login_for_browse_desc">Det kan påverka vilket innehåll du ser. Om du till exempel loggar in med ett Premium-konto visas även album som bara är tillgängliga med Premium</string>
     <string name="disable_screenshot">Inaktivera skärmbilder</string>
     <string name="disable_screenshot_desc">När det här alternativet är aktiverat går det inte att ta skärmbilder eller visa appen i översikten Senaste.</string>
     <string name="backup_restore">Säkerhetskopiering och återställning</string>
