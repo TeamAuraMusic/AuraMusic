@@ -27,7 +27,10 @@ import com.auramusic.innertube.models.PlaylistItem
 import com.auramusic.innertube.models.SongItem
 import com.auramusic.innertube.models.YTItem
 import com.auramusic.innertube.PodcastsPage
+import com.auramusic.innertube.pages.AlbumPage
+import com.auramusic.innertube.pages.ArtistPage
 import com.auramusic.innertube.pages.HomePage
+import com.auramusic.innertube.pages.PlaylistPage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -198,6 +201,9 @@ class AppState {
 
     /** YouTube's own quick picks, used to pad the personalised rows. */
     private var ytQuickPicks: List<SongItem> = emptyList()
+
+    /** Related songs for the latest seed, reused by Quick picks like mobile. */
+    private var relatedSongs: List<SongItem> = emptyList()
     private var similarSeedId: String? = null
     private var similarJob: Job? = null
 
@@ -228,12 +234,45 @@ class AppState {
 
     private fun rebuildPersonalized(fallback: List<SongItem>? = null) {
         if (!fallback.isNullOrEmpty()) ytQuickPicks = fallback
-        val keep = history.recent(12)
-        val quick = (history.mostPlayed(20) + ytQuickPicks).distinctBy { it.id }.take(20)
-        _keepListening.value = keep
-        _quickPicks.value = quick
+
+        // Keep listening — mobile's heavy rotation: the most-played songs, minus
+        // the very top ones.  A freshly played track therefore can't push the
+        // whole row around (mobile fetches this with `offset = 5`).
+        _keepListening.value = history
+            .mostPlayed(limit = 15, skip = 5)
+            .shuffled()
+            .take(12)
+
         _forgottenFavorites.value = history.forgotten(12)
-        _speedDial.value = (keep + quick).distinctBy { it.id }.take(12)
+        rebuildQuickPicks()
+    }
+
+    /**
+     * Quick picks and speed dial, matching the mobile app:
+     *  – Quick picks mixes one representative song per album, forgotten
+     *    favourites, YouTube's related songs and (for a fresh library) the home
+     *    feed, so it never collapses onto whatever track is playing.
+     *  – Speed dial interleaves Keep listening and Quick picks; the desktop has
+     *    no pinned items yet, but both rows still contribute.
+     */
+    private fun rebuildQuickPicks() {
+        val quick = (
+            history.mostPlayedByAlbum(20) +
+                history.forgotten(8) +
+                relatedSongs +
+                ytQuickPicks
+        )
+            .distinctBy { it.id }
+            .shuffled()
+            .take(20)
+        _quickPicks.value = quick
+
+        val mixed = LinkedHashMap<String, SongItem>()
+        val rows = listOf(_keepListening.value, quick)
+        for (i in 0 until (rows.maxOfOrNull { it.size } ?: 0)) {
+            rows.forEach { row -> row.getOrNull(i)?.let { mixed.putIfAbsent(it.id, it) } }
+        }
+        _speedDial.value = mixed.values.take(18)
     }
 
     private fun maybeLoadSimilar(force: Boolean = false) {
@@ -249,26 +288,32 @@ class AppState {
         similarJob = scope.launch {
             music.getSimilarSongs(seed.id).onSuccess { songs ->
                 if (songs.isNotEmpty()) {
+                    relatedSongs = songs
                     _similarTo.value = SimilarTo(
                         title = seed.artists.firstOrNull()?.name ?: seed.title,
                         songs = songs,
                     )
+                    rebuildQuickPicks()
                 }
             }
         }
     }
 
     private suspend fun loadCommunityPlaylists() {
-        val seeds = history.topArtistIds(3)
-        if (seeds.isEmpty()) {
+        // Mobile seeds this row from the most-played artists *and* songs.
+        val artistSeeds = history.topArtistIds(3)
+        val songSeeds = history.mostPlayed(2)
+        if (artistSeeds.isEmpty() && songSeeds.isEmpty()) {
             _communityPlaylists.value = emptyList()
             return
         }
         val found = coroutineScope {
-            seeds.map { id ->
+            artistSeeds.map { id ->
                 async { music.getCommunityPlaylists(id).getOrDefault(emptyList()) }
-            }.awaitAll()
-        }
+            } + songSeeds.map { song ->
+                async { music.getCommunityPlaylistsForSong(song.id).getOrDefault(emptyList()) }
+            }
+        }.awaitAll()
         _communityPlaylists.value = found.flatten().distinctBy { it.id }.take(12)
     }
 
@@ -504,52 +549,97 @@ class AppState {
 
     // ── Detail pages ──────────────────────────────────────────────────────────
 
-    private val _detailSongs   = MutableStateFlow<List<SongItem>>(emptyList())
+    private val _detailSongs = MutableStateFlow<List<SongItem>>(emptyList())
     val detailSongs: StateFlow<List<SongItem>> = _detailSongs.asStateFlow()
 
     private val _detailLoading = MutableStateFlow(false)
     val detailLoading: StateFlow<Boolean> = _detailLoading.asStateFlow()
 
-    private val _detailError   = MutableStateFlow<String?>(null)
+    private val _detailError = MutableStateFlow<String?>(null)
     val detailError: StateFlow<String?> = _detailError.asStateFlow()
+
+    private val _albumDetail = MutableStateFlow<AlbumPage?>(null)
+    val albumDetail: StateFlow<AlbumPage?> = _albumDetail.asStateFlow()
+
+    private val _artistPage = MutableStateFlow<ArtistPage?>(null)
+    val artistPage: StateFlow<ArtistPage?> = _artistPage.asStateFlow()
+
+    private val _playlistDetail = MutableStateFlow<PlaylistPage?>(null)
+    val playlistDetail: StateFlow<PlaylistPage?> = _playlistDetail.asStateFlow()
+
+    /** Liked songs by [artistId] — the mobile artist page's local song shelf. */
+    fun librarySongsByArtist(artistId: String): List<SongItem> =
+        libraryStore.likedSongs.value.filter { song -> song.artists.any { it.id == artistId } }
+
+    /** Saved albums by [artistId] — the mobile artist page's local album shelf. */
+    fun libraryAlbumsByArtist(artistId: String): List<AlbumItem> =
+        libraryStore.albums.value.filter { album ->
+            album.artists.orEmpty().any { it.id == artistId }
+        }
 
     fun openAlbum(album: AlbumItem) {
         _detailSongs.value = emptyList()
+        _albumDetail.value = null
         _detailLoading.value = true
         _detailError.value = null
         nav.navigate(Screen.AlbumDetail(album))
         scope.launch {
-            music.getAlbumSongs(album.browseId)
-                .onSuccess { _detailSongs.value = it }
-                .onFailure { _detailError.value = "Could not load album: ${it.message}" }
+            music.getAlbumPage(album.browseId)
+                .onSuccess { page ->
+                    _albumDetail.value = page
+                    _detailSongs.value = page.songs
+                }
+                .onFailure { error ->
+                    _detailError.value = "Could not load album: ${error.message}"
+                    music.getAlbumSongs(album.browseId)
+                        .onSuccess { _detailSongs.value = it }
+                }
             _detailLoading.value = false
         }
     }
 
     fun openPlaylist(playlist: PlaylistItem) {
         _detailSongs.value = emptyList()
+        _playlistDetail.value = null
         _detailLoading.value = true
         _detailError.value = null
         nav.navigate(Screen.PlaylistDetail(playlist))
         scope.launch {
-            music.getPlaylistSongs(playlist.id)
-                .onSuccess { _detailSongs.value = it }
-                .onFailure { _detailError.value = "Could not load playlist: ${it.message}" }
+            music.getPlaylistPage(playlist.id)
+                .onSuccess { page ->
+                    _playlistDetail.value = page
+                    _detailSongs.value = page.songs
+                }
+                .onFailure { error ->
+                    _detailError.value = "Could not load playlist: ${error.message}"
+                    music.getPlaylistSongs(playlist.id)
+                        .onSuccess { _detailSongs.value = it }
+                }
             _detailLoading.value = false
         }
     }
 
     fun openArtist(artist: ArtistItem) {
         _detailSongs.value = emptyList()
+        _artistPage.value = null
         _detailLoading.value = true
         _detailError.value = null
         nav.navigate(Screen.ArtistDetail(artist))
         scope.launch {
-            music.getArtistSongs(artist.id)
-                .onSuccess { items ->
-                    _detailSongs.value = items.filterIsInstance<SongItem>()
+            music.getArtistPage(artist.id)
+                .onSuccess { page ->
+                    _artistPage.value = page
+                    _detailSongs.value = page.sections
+                        .flatMap { it.items }
+                        .filterIsInstance<SongItem>()
                 }
-                .onFailure { _detailError.value = "Could not load artist: ${it.message}" }
+                .onFailure { error ->
+                    _detailError.value = "Could not load artist: ${error.message}"
+                    music.getArtistSongs(artist.id)
+                        .onSuccess { items ->
+                            _detailSongs.value = items.filterIsInstance<SongItem>()
+                        }
+                }
             _detailLoading.value = false
         }
     }

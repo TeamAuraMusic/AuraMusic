@@ -105,7 +105,39 @@ class MusicRepository {
             }
         }
 
+    /**
+     * Community playlists YouTube recommends after [songId] — the mobile app's
+     * "From the community" row is seeded from songs as well as artists.
+     */
+    suspend fun getCommunityPlaylistsForSong(songId: String): Result<List<PlaylistItem>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val endpoint = YouTube.next(WatchEndpoint(videoId = songId))
+                    .getOrThrow()
+                    .relatedEndpoint
+                    ?: return@runCatching emptyList()
+                YouTube.related(endpoint)
+                    .getOrThrow()
+                    .playlists
+                    .filter { playlist ->
+                        val author = playlist.author?.name
+                        author != null &&
+                            author !in IGNORED_PLAYLIST_AUTHORS &&
+                            !playlist.id.startsWith("RD") &&
+                            !playlist.id.startsWith("OLAK")
+                    }
+                    .distinctBy { it.id }
+                    .take(12)
+            }
+        }
+
     // ── Album ─────────────────────────────────────────────────────────────────
+
+    /** Full album page: header metadata, songs and other versions. */
+    suspend fun getAlbumPage(browseId: String): Result<com.auramusic.innertube.pages.AlbumPage> =
+        withContext(Dispatchers.IO) {
+            runCatching { YouTube.album(browseId).getOrThrow() }
+        }
 
     suspend fun getAlbumSongs(browseId: String): Result<List<SongItem>> =
         withContext(Dispatchers.IO) {
@@ -117,6 +149,12 @@ class MusicRepository {
         }
 
     // ── Artist ────────────────────────────────────────────────────────────────
+
+    /** Full artist page: hero, description, subscriber counts and all shelves. */
+    suspend fun getArtistPage(browseId: String): Result<com.auramusic.innertube.pages.ArtistPage> =
+        withContext(Dispatchers.IO) {
+            runCatching { YouTube.artist(browseId).getOrThrow() }
+        }
 
     suspend fun getArtistSongs(browseId: String): Result<List<YTItem>> =
         withContext(Dispatchers.IO) {
@@ -130,6 +168,12 @@ class MusicRepository {
         }
 
     // ── Playlist ──────────────────────────────────────────────────────────────
+
+    /** Full playlist page: header metadata and songs. */
+    suspend fun getPlaylistPage(playlistId: String): Result<com.auramusic.innertube.pages.PlaylistPage> =
+        withContext(Dispatchers.IO) {
+            runCatching { YouTube.playlist(playlistId).getOrThrow() }
+        }
 
     suspend fun getPlaylistSongs(playlistId: String): Result<List<SongItem>> =
         withContext(Dispatchers.IO) {

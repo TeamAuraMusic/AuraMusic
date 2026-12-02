@@ -79,15 +79,42 @@ class PlayHistoryRepository(
             .map { it.song.toSongItem() }
     }
 
-    /** Most played songs first — the basis for "Quick picks". */
+    /**
+     * Most-played songs first. [skip] hides the heaviest-rotation tracks, which
+     * is what the mobile "Keep listening" row does (`offset = 5`) so a track
+     * that was just played can't push the whole row around.
+     */
     @Synchronized
-    fun mostPlayed(limit: Int): List<SongItem> {
+    fun mostPlayed(limit: Int, skip: Int = 0): List<SongItem> {
         ensureLoaded()
         return entries.values
             .sortedWith(compareByDescending<Entry> { it.plays }.thenByDescending { it.lastPlayed })
+            .drop(skip)
             .take(limit)
             .map { it.song.toSongItem() }
     }
+
+    /**
+     * Picks one representative song per album: the most-played track in each
+     * album. This gives the speed dial a variety of albums instead of repeating
+     * the same song across sections.
+     */
+    @Synchronized
+    fun mostPlayedByAlbum(limit: Int): List<SongItem> {
+        ensureLoaded()
+        return entries.values
+            .filter { it.song.albumId != null || it.song.albumName != null }
+            .groupBy { it.song.albumId ?: it.song.albumName!! }
+            .values
+            .mapNotNull { albumEntries ->
+                albumEntries.maxWithOrNull(
+                    compareBy<Entry> { it.plays }.thenBy { it.lastPlayed }
+                )?.song?.toSongItem()
+            }
+            .take(limit)
+    }
+
+
 
     /** Songs loved earlier but not heard recently — "Forgotten favourites". */
     @Synchronized
