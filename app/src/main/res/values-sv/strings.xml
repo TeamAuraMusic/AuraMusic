@@ -195,8 +195,8 @@
     <string name="liked_songs">Gillade låtar</string>
     <string name="downloaded_songs">Nedladdade låtar</string>
     <string name="playlist_is_empty">Spellistan är tom</string>
-    <string name="remove_download_playlist_confirm">Vill du verkligen ta bort alla låtar från spellistan %s ur lagringen för nedladdade låtar?</string>
-    <string name="delete_playlist_confirm">Vill du verkligen ta bort spellistan %s?</string>
+    <string name="remove_download_playlist_confirm">Vill du verkligen ta bort alla låtar från spellistan ”%s” ur lagringen för nedladdade låtar?</string>
+    <string name="delete_playlist_confirm">Vill du verkligen ta bort spellistan ”%s”?</string>
     <string name="my_top">Mina topplistor</string>
     <string name="cached_playlist">Cachad</string>
     <string name="uploaded_playlist">Uppladdad</string>
