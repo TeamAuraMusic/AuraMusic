@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.text.style.TextOverflow
@@ -74,9 +76,14 @@ fun ArtworkImage(
             )
         }
     } else {
+        // Upgrade to a higher-quality URL when possible (maxresdefault for YouTube thumbnails).
+        val highQualityUrl = url.replace("hqdefault.jpg", "maxresdefault.jpg")
+            .replace("mqdefault.jpg", "maxresdefault.jpg")
+            .replace("sddefault.jpg", "maxresdefault.jpg")
+            .replace("default.jpg", "maxresdefault.jpg")
         // Use Coil 3 AsyncImage for actual loading
         coil3.compose.AsyncImage(
-            model = url,
+            model = highQualityUrl,
             contentDescription = contentDescription,
             modifier = modifier.clip(shape),
             contentScale = androidx.compose.ui.layout.ContentScale.Crop,
@@ -487,11 +494,10 @@ fun SidebarNav(
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        Icons.Filled.MusicNote,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp),
+                    Image(
+                        painter = painterResource("aura_icon_256.png"),
+                        contentDescription = "AuraMusic",
+                        modifier = Modifier.size(22.dp),
                     )
                 }
                 if (expanded) {

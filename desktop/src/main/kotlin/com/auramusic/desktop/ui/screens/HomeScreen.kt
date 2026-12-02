@@ -123,7 +123,7 @@ fun HomeScreen(appState: AppState, modifier: Modifier = Modifier) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        "Good listening",
+                        greetingText(),
                         style = MaterialTheme.typography.headlineMedium,
                         modifier = Modifier.weight(1f),
                     )
@@ -214,19 +214,6 @@ fun HomeScreen(appState: AppState, modifier: Modifier = Modifier) {
                         state = rowStates.getOrPut("row-forgotten") { LazyListState() },
                         playingId = playerState.currentItem?.song?.id,
                         onPlay = { index -> appState.playAll(forgotten, startIndex = index) },
-                    )
-                }
-            }
-
-            // ── Similar to <artist> ───────────────────────────────────────────
-            val similar = similarTo
-            if (similar != null) {
-                item(key = "row-similar") {
-                    SimilarRow(
-                        similar = similar,
-                        state = rowStates.getOrPut("row-similar") { LazyListState() },
-                        playingId = playerState.currentItem?.song?.id,
-                        onPlay = { index -> appState.playAll(similar.songs, startIndex = index) },
                     )
                 }
             }
@@ -369,9 +356,9 @@ private fun SongCardRow(
 
 @Composable
 private fun SongCard(song: SongItem, isPlaying: Boolean, onClick: () -> Unit) {
-    Column(
+                Column(
         modifier = Modifier
-            .width(132.dp)
+            .width(140.dp)
             .clip(MaterialTheme.shapes.medium)
             .clickable(onClick = onClick)
             .padding(bottom = 4.dp),
@@ -380,7 +367,7 @@ private fun SongCard(song: SongItem, isPlaying: Boolean, onClick: () -> Unit) {
             ArtworkImage(
                 url = song.thumbnail,
                 contentDescription = song.title,
-                modifier = Modifier.size(132.dp),
+                modifier = Modifier.size(140.dp),
                 cornerRadius = 10,
             )
             if (isPlaying) {
@@ -529,10 +516,10 @@ private fun AlbumCard(album: AlbumItem, onClick: () -> Unit) {
 @Composable
 private fun ArtistCard(artist: ArtistItem, onClick: () -> Unit) {
     Column(
-        modifier = Modifier.width(120.dp),
+        modifier = Modifier.width(140.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Card(onClick = onClick, modifier = Modifier.size(120.dp),
+        Card(onClick = onClick, modifier = Modifier.size(140.dp),
             shape = androidx.compose.foundation.shape.CircleShape) {
             ArtworkImage(
                 url = artist.thumbnail,
@@ -576,3 +563,12 @@ private fun PlaylistCard(playlist: PlaylistItem, onClick: () -> Unit) {
 }
 
 private const val SPEED_DIAL_COLUMNS = 6
+
+private fun greetingText(): String {
+    val hour = java.time.LocalTime.now().hour
+    return when {
+        hour < 12 -> "Good morning"
+        hour < 18 -> "Good afternoon"
+        else -> "Good evening"
+    }
+}
