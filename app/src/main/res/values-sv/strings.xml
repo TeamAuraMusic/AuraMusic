@@ -499,7 +499,7 @@
     <string name="mini_player_height">Minispelarens höjd</string>
     <string name="mini_player_corner_radius">Minispelarens hörnradie</string>
     <string name="mini_player_show_favorite">Visa gilla-knapp</string>
-    <string name="mini_player_show_subscribe">Visa följ-knapp</string>
+    <string name="mini_player_show_subscribe">Visa knapp för att följa artisten</string>
     <string name="mini_player_show_hardware">Visa ljudutgångsväljare</string>
     <string name="hide_player_thumbnail">Dölj spelarens miniatyrbild</string>
     <string name="hide_player_thumbnail_desc">Dölj miniatyrbilden i minispelaren</string>
