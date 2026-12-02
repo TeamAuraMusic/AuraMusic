@@ -30,6 +30,7 @@ fun SettingsScreen(appState: AppState, modifier: Modifier = Modifier) {
 
     var showAccountDialog by remember { mutableStateOf(false) }
     var showEqualizer by remember { mutableStateOf(false) }
+    var showClearHistoryDialog by remember { mutableStateOf(false) }
     var countryMenu by remember { mutableStateOf(false) }
 
     LazyColumn(
@@ -135,6 +136,26 @@ fun SettingsScreen(appState: AppState, modifier: Modifier = Modifier) {
                     appState.updateSettings { s -> s.copy(dynamicTheme = it) }
                 },
             )
+        }
+        item {
+            Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                Text(
+                    "UI scale: ${(settings.uiScale * 100).toInt()}%",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    "Shrink the whole interface to fit smaller laptop screens",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Slider(
+                    value         = settings.uiScale,
+                    onValueChange = { v -> appState.updateSettings { s -> s.copy(uiScale = v) } },
+                    valueRange    = 0.8f..1.2f,
+                    steps         = 7,
+                    modifier      = Modifier.fillMaxWidth(),
+                )
+            }
         }
 
         // ── Playback ──────────────────────────────────────────────────────────
@@ -256,6 +277,26 @@ fun SettingsScreen(appState: AppState, modifier: Modifier = Modifier) {
             )
         }
 
+        // ── Privacy ───────────────────────────────────────────────────────────
+        item {
+            Spacer(Modifier.height(16.dp))
+            SectionHeader("Privacy", Icons.Filled.Lock)
+        }
+        item {
+            ListItem(
+                headlineContent = { Text("Clear listening history", style = MaterialTheme.typography.bodyMedium) },
+                supportingContent = {
+                    Text(
+                        "Removes play counts and the personalised home rows. Likes and playlists are kept.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                },
+                trailingContent = {
+                    TextButton(onClick = { showClearHistoryDialog = true }) { Text("Clear") }
+                },
+            )
+        }
+
         // ── Storage ───────────────────────────────────────────────────────────
         item {
             Spacer(Modifier.height(16.dp))
@@ -300,6 +341,23 @@ fun SettingsScreen(appState: AppState, modifier: Modifier = Modifier) {
             onDismiss = { showEqualizer = false },
             onChange = { enabled, bands ->
                 appState.updateSettings { it.copy(equalizerEnabled = enabled, equalizerBands = bands) }
+            },
+        )
+    }
+
+    if (showClearHistoryDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearHistoryDialog = false },
+            title = { Text("Clear listening history?") },
+            text = { Text("Your play counts and personalised home rows will be reset. This cannot be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    appState.clearListeningHistory()
+                    showClearHistoryDialog = false
+                }) { Text("Clear") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearHistoryDialog = false }) { Text("Cancel") }
             },
         )
     }

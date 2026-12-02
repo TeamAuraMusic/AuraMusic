@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.PlayArrow
@@ -20,7 +21,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.auramusic.desktop.AppState
+import com.auramusic.desktop.data.DownloadEntry
 import com.auramusic.desktop.data.StoredPlaylist
+import com.auramusic.desktop.data.toSongItem
 import com.auramusic.desktop.domain.LibraryTab
 import com.auramusic.desktop.ui.components.ArtworkImage
 import com.auramusic.desktop.ui.components.SongRow
@@ -43,6 +46,8 @@ fun LibraryScreen(appState: AppState, modifier: Modifier = Modifier) {
     val playerState by appState.player.playerState.collectAsState()
     val account     by appState.account.collectAsState()
     val loading     by appState.libraryLoading.collectAsState()
+    val downloads   by appState.downloads.downloads.collectAsState()
+    val downloading by appState.downloads.downloading.collectAsState()
 
     var selectedTab by remember { mutableStateOf(LibraryTab.LIKED_SONGS) }
     var showCreateDialog by remember { mutableStateOf(false) }
@@ -95,6 +100,7 @@ fun LibraryScreen(appState: AppState, modifier: Modifier = Modifier) {
                             LibraryTab.PLAYLISTS   -> playlists.size
                             LibraryTab.ALBUMS      -> albums.size
                             LibraryTab.ARTISTS     -> artists.size
+                            LibraryTab.DOWNLOADS   -> downloads.size
                         }
                         Text("${tab.label} ($count)")
                     },
@@ -134,6 +140,17 @@ fun LibraryScreen(appState: AppState, modifier: Modifier = Modifier) {
             LibraryTab.ARTISTS -> ArtistGridTab(
                 artists = artists,
                 onOpen = { appState.openArtist(it) },
+            )
+
+            LibraryTab.DOWNLOADS -> DownloadsTab(
+                entries = downloads,
+                downloading = downloading,
+                likedIds = likedIds,
+                playingId = playerState.currentItem?.song?.id,
+                onPlayAll = { index ->
+                    appState.playAll(downloads.map { it.song.toSongItem() }, index)
+                },
+                onDelete = { appState.deleteDownload(it) },
             )
         }
     }
@@ -460,4 +477,56 @@ private fun PlaylistNameDialog(
             TextButton(onClick = onDismiss) { Text("Cancel") }
         },
     )
+}
+
+@Composable
+private fun DownloadsTab(
+    entries: List<DownloadEntry>,
+    downloading: Set<String>,
+    likedIds: Set<String>,
+    playingId: String?,
+    onPlayAll: (Int) -> Unit,
+    onDelete: (String) -> Unit,
+) {
+    if (entries.isEmpty()) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(
+                    Icons.Filled.Download,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
+                    modifier = Modifier.size(48.dp),
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "No downloads yet",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Download a song to play it offline.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        return
+    }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        itemsIndexed(entries, key = { _, e -> e.song.id }) { index, entry ->
+            val song = entry.song.toSongItem()
+            SongRow(
+                song = song,
+                isPlaying = song.id == playingId,
+                isLiked = song.id in likedIds,
+                index = null,
+                onPlay = { onPlayAll(index) },
+                onRemove = { onDelete(song.id) },
+            )
+        }
+    }
 }

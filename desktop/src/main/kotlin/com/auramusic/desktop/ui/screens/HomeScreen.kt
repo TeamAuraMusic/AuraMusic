@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
@@ -151,6 +152,11 @@ fun HomeScreen(appState: AppState, modifier: Modifier = Modifier) {
                 }
             }
 
+            // ── Wrapped entry card ────────────────────────────────────────────
+            item(key = "wrapped-card") {
+                WrappedEntryCard(onClick = { appState.nav.navigate(com.auramusic.desktop.navigation.Screen.Wrapped) })
+            }
+
             // ── Speed dial ────────────────────────────────────────────────────
             if (speedDial.isNotEmpty()) {
                 item(key = "speed-dial") {
@@ -219,6 +225,19 @@ fun HomeScreen(appState: AppState, modifier: Modifier = Modifier) {
             }
 
             // ── YouTube feed sections (Music videos for you, Moods and genres…) ─
+            similarTo?.let { similar ->
+                if (similar.songs.isNotEmpty()) {
+                    item(key = "row-similar") {
+                        SimilarRow(
+                            similar = similar,
+                            state = rowStates.getOrPut("row-similar") { LazyListState() },
+                            playingId = playerState.currentItem?.song?.id,
+                            onPlay = { index -> appState.playAll(similar.songs, startIndex = index) },
+                        )
+                    }
+                }
+            }
+
             itemsIndexed(sections, key = { index, _ -> "section-$index" }) { _, section ->
                 FeedSection(
                     section = section,
@@ -235,6 +254,53 @@ fun HomeScreen(appState: AppState, modifier: Modifier = Modifier) {
 }
 
 // ── Rows ──────────────────────────────────────────────────────────────────────
+
+@Composable
+private fun WrappedEntryCard(onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 8.dp)
+            .clip(MaterialTheme.shapes.large)
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.primary,
+                        MaterialTheme.colorScheme.tertiary,
+                    )
+                )
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                Icons.Filled.AutoAwesome,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(28.dp),
+            )
+            Spacer(Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "Your AuraMusic Wrapped",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                )
+                Text(
+                    "See your top songs, artists and albums",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f),
+                )
+            }
+            Icon(
+                androidx.compose.material.icons.Icons.Filled.PlayArrow,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimary,
+            )
+        }
+    }
+}
 
 @Composable
 private fun SectionTitle(title: String) {

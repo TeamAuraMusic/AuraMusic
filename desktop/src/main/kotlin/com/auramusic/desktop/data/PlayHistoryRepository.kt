@@ -69,6 +69,14 @@ class PlayHistoryRepository(
         return entries.values.toList()
     }
 
+    /** Wipe all listening history (Privacy › Clear history). */
+    @Synchronized
+    fun clear() {
+        ensureLoaded()
+        entries.clear()
+        persist()
+    }
+
     /** Newest plays first — the "Keep listening" row. */
     @Synchronized
     fun recent(limit: Int): List<SongItem> {

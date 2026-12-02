@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -24,6 +25,15 @@ fun QueuePanel(
     val queue       by appState.player.queue.queue.collectAsState()
     val currentIdx  by appState.player.queue.currentIndex.collectAsState()
     val playerState by appState.player.playerState.collectAsState()
+    val listState = rememberLazyListState()
+
+    // Keep the playing track in view: scroll to it whenever it changes (e.g. on
+    // "next") so the queue panel follows playback like mobile.
+    LaunchedEffect(currentIdx) {
+        if (currentIdx >= 0) {
+            listState.animateScrollToItem(currentIdx)
+        }
+    }
 
     Surface(
         modifier = modifier
@@ -97,6 +107,7 @@ fun QueuePanel(
             }
 
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(vertical = 8.dp),
             ) {

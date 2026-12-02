@@ -593,6 +593,8 @@ private fun screenIcon(screen: Screen, selected: Boolean): ImageVector = when (s
     is Screen.Search   -> if (selected) Icons.Filled.Search   else Icons.Outlined.Search
     is Screen.Discover -> if (selected) Icons.Filled.Explore  else Icons.Outlined.Explore
     is Screen.Library  -> if (selected) Icons.Filled.LibraryMusic else Icons.Outlined.LibraryMusic
+    is Screen.History  -> if (selected) Icons.Filled.History else Icons.Outlined.History
+    is Screen.Stats    -> if (selected) Icons.Filled.BarChart else Icons.Outlined.BarChart
     is Screen.Settings -> if (selected) Icons.Filled.Settings else Icons.Outlined.Settings
     else               -> Icons.Filled.Circle
 }

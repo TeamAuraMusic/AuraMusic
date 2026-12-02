@@ -15,6 +15,9 @@ sealed class Screen {
     object Search     : Screen()
     object Discover   : Screen()
     object Library    : Screen()
+    object History    : Screen()
+    object Stats      : Screen()
+    object Wrapped    : Screen()
     object NowPlaying : Screen()
     object Settings   : Screen()
 
@@ -30,6 +33,9 @@ sealed class Screen {
         is Search         -> "Search"
         is Discover       -> "Discover"
         is Library        -> "Library"
+        is History        -> "History"
+        is Stats          -> "Stats"
+        is Wrapped        -> "Wrapped"
         is NowPlaying     -> "Now Playing"
         is Settings       -> "Settings"
         is AlbumDetail    -> album.title
@@ -92,6 +98,8 @@ val SidebarDestinations = listOf(
     Screen.Search,
     Screen.Discover,
     Screen.Library,
+    Screen.History,
+    Screen.Stats,
     Screen.Settings,
 )
 
@@ -100,4 +108,7 @@ fun Screen.isSidebarDestination(): Boolean = this is Screen.Home ||
     this is Screen.Search ||
     this is Screen.Discover ||
     this is Screen.Library ||
+    this is Screen.History ||
+    this is Screen.Stats ||
+    this is Screen.Wrapped ||
     this is Screen.Settings

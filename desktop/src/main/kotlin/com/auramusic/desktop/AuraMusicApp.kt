@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.auramusic.desktop.navigation.Screen
 import com.auramusic.desktop.ui.components.MiniPlayerBar
@@ -69,6 +71,13 @@ fun AuraMusicApp() {
     }
 
     AuraMusicTheme(theme = settings.theme, dynamicSeed = dynamicSeed) {
+        // Allow the whole UI to zoom so it fits small laptop screens.
+        val baseDensity = LocalDensity.current
+        val scale = settings.uiScale.coerceIn(0.7f, 1.3f)
+        val scaledDensity = remember(baseDensity, scale) {
+            Density(density = baseDensity.density * scale, fontScale = baseDensity.fontScale)
+        }
+        androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides scaledDensity) {
         Surface(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.fillMaxSize()) {
 
@@ -106,6 +115,18 @@ fun AuraMusicApp() {
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                     is Screen.Library         -> LibraryScreen(
+                                        appState = appState,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                    is Screen.History         -> HistoryScreen(
+                                        appState = appState,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                    is Screen.Stats           -> StatsScreen(
+                                        appState = appState,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                    is Screen.Wrapped         -> WrappedScreen(
                                         appState = appState,
                                         modifier = Modifier.fillMaxSize(),
                                     )
@@ -164,6 +185,7 @@ fun AuraMusicApp() {
                     )
                 }
             }
+        }
         }
     }
 }

@@ -3,6 +3,7 @@ package com.auramusic.desktop
 import com.auramusic.desktop.data.AccountRepository
 import com.auramusic.desktop.data.AccountSession
 import com.auramusic.desktop.data.DiscoveryRepository
+import com.auramusic.desktop.data.DownloadsRepository
 import com.auramusic.desktop.data.LibraryStore
 import com.auramusic.desktop.data.PlayHistoryRepository
 import com.auramusic.desktop.data.PlayerController
@@ -62,6 +63,7 @@ class AppState {
     private val libraryStore = LibraryStore()
     private val queueStore = QueueStore()
     val history = PlayHistoryRepository()
+    val downloads = DownloadsRepository()
     val accountRepository = AccountRepository()
 
     private val _settings = MutableStateFlow(settingsStore.load())
@@ -77,6 +79,7 @@ class AppState {
             maybeLoadSimilar()
         },
         autoplayProvider = { seed -> discoveryRepo.radio(seed.id).getOrDefault(emptyList()).filterIsInstance<SongItem>() },
+        localPathProvider = { id -> downloads.localPath(id) },
         settings = { _settings.value },
     )
 
@@ -104,7 +107,7 @@ class AppState {
         accountRepository.restore()
         // Restore the queue from the previous session without starting playback.
         val (songs, index) = queueStore.load()
-        if (songs.isNotEmpty()) player.queue.restore(songs, index)
+        if (songs.isNotEmpty()) player.restoreQueue(songs, index)
         player.setVolume(_settings.value.defaultVolume)
         player.applyAudioSettings()
         if (accountRepository.isSignedIn) {
@@ -231,6 +234,22 @@ class AppState {
 
     /** Recomputes the history-based rows without re-fetching the YouTube feed. */
     private fun refreshPersonalized() = rebuildPersonalized()
+
+    /** Clear local listening history (Privacy setting). */
+    fun clearListeningHistory() {
+        history.clear()
+        rebuildPersonalized()
+        _similarTo.value = null
+    }
+
+    // ── Downloads ─────────────────────────────────────────────────────────────
+
+    /** Download [song] for offline playback. */
+    fun downloadSong(song: SongItem) {
+        scope.launch { downloads.download(song) }
+    }
+
+    fun deleteDownload(songId: String) = downloads.delete(songId)
 
     private fun rebuildPersonalized(fallback: List<SongItem>? = null) {
         if (!fallback.isNullOrEmpty()) ytQuickPicks = fallback
@@ -545,6 +564,7 @@ class AppState {
     val queuePanelOpen: StateFlow<Boolean> = _queuePanelOpen.asStateFlow()
 
     fun toggleQueuePanel() { _queuePanelOpen.value = !_queuePanelOpen.value }
+    fun openQueuePanel()   { _queuePanelOpen.value = true }
     fun closeQueuePanel()  { _queuePanelOpen.value = false }
 
     // ── Detail pages ──────────────────────────────────────────────────────────

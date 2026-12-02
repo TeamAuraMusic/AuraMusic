@@ -32,6 +32,8 @@ class PlayerController(
     private val onSongPlayed: (SongItem) -> Unit = {},
     /** Fetches the next batch for continuous playback when the queue runs out. */
     private val autoplayProvider: suspend (SongItem) -> List<SongItem> = { emptyList() },
+    /** Returns a local downloaded file path for a song id, or null to stream. */
+    private val localPathProvider: (String) -> String? = { null },
     /** Current settings; read lazily so toggles apply without rebuilding the controller. */
     private val settings: () -> AppSettings = { AppSettings() },
 ) {
@@ -55,7 +57,9 @@ class PlayerController(
     private var resolveJob: Job? = null
     private var sleepJob: Job? = null
     private var autoplayJob: Job? = null
+    private var prefetchJob: Job? = null
     private val autoplayTicket = AtomicBoolean(false)
+    private val prefetchTicket = AtomicBoolean(false)
 
     private var sponsorSegments: List<SponsorBlock.Segment> = emptyList()
     private var skippedUntil: Double = 0.0
@@ -122,6 +126,14 @@ class PlayerController(
             }
         }
         _playerState.value = _playerState.value.copy(isLoading = true, error = null)
+        // Prefer a downloaded copy so offline playback works and skips streaming.
+        val localFile = localPathProvider(song.id)
+        if (localFile != null) {
+            mpv.play(localFile, song.title)
+            applyAudioSettings()
+            _playerState.value = _playerState.value.copy(isLoading = false)
+            return
+        }
         resolveJob = scope.launch {
             val url = withContext(Dispatchers.IO) {
                 runCatching {
@@ -149,6 +161,31 @@ class PlayerController(
         queue.setCurrent(item.queueId)
         _playerState.value = _playerState.value.copy(currentItem = item)
         play(item.song)
+        maybePrefetch()
+    }
+
+    /**
+     * Continuous playback (mobile parity): when fewer than [PREFETCH_THRESHOLD]
+     * tracks remain after the current one, quietly fetch the next radio page and
+     * append it so the queue never visibly runs dry.
+     */
+    private fun maybePrefetch() {
+        if (!settings().autoplayRadio) return
+        val remaining = queue.queue.value.size - (queue.currentIndex.value + 1)
+        if (remaining > PREFETCH_THRESHOLD) return
+        val seed = queue.queue.value.lastOrNull()?.song
+            ?: _playerState.value.currentItem?.song
+            ?: return
+        if (!prefetchTicket.compareAndSet(false, true)) return
+        prefetchJob?.cancel()
+        prefetchJob = scope.launch {
+            val known = queue.queue.value.map { it.song.id }.toSet()
+            val songs = withContext(Dispatchers.IO) {
+                runCatching { autoplayProvider(seed) }.getOrDefault(emptyList())
+            }.filter { it.id !in known }.distinctBy { it.id }
+            prefetchTicket.set(false)
+            if (songs.isNotEmpty()) queue.addAll(songs)
+        }
     }
 
     /** Play a list of songs, replacing the queue. */
@@ -295,8 +332,23 @@ class PlayerController(
         playAll(items, 0)
     }
 
+    // ── Queue helpers (continued) ───────────────────────────────────────────
+
+    /** Restore a persisted queue and mirror its current item into the UI state. */
+    fun restoreQueue(songs: List<SongItem>, index: Int) {
+        queue.restore(songs, index)
+        queue.currentItem?.let { item ->
+            _playerState.value = _playerState.value.copy(currentItem = item)
+        }
+    }
+
     fun close() {
         scope.cancel()
         mpv.close()
+    }
+
+    companion object {
+        /** How many upcoming tracks to keep buffered before fetching another page. */
+        private const val PREFETCH_THRESHOLD = 5
     }
 }

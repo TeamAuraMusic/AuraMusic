@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.*
@@ -47,7 +48,10 @@ fun NowPlayingScreen(
     val playlists   by appState.playlists.collectAsState()
     val radioLoading by appState.radioLoading.collectAsState()
     val sleepRemaining by appState.player.sleepRemainingMs.collectAsState()
+    val downloads   by appState.downloads.downloads.collectAsState()
+    val downloading by appState.downloads.downloading.collectAsState()
     val song        = state.currentItem?.song
+    val isDownloaded = song != null && downloads.any { it.song.id == song.id }
 
     var showLyrics by remember { mutableStateOf(false) }
     var showSleepMenu by remember { mutableStateOf(false) }
@@ -135,6 +139,34 @@ fun NowPlayingScreen(
                     enabled = song != null && playlists.any { it.isLocal },
                 ) {
                     Icon(Icons.Filled.PlaylistAdd, "Add to playlist", modifier = Modifier.size(20.dp))
+                }
+                IconButton(
+                    onClick = { song?.let { appState.downloadSong(it) } },
+                    enabled = song != null && !isDownloaded && song.id !in downloading,
+                ) {
+                    if (song != null && song.id in downloading) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(
+                            if (isDownloaded) Icons.Filled.DownloadDone else Icons.Filled.Download,
+                            if (isDownloaded) "Downloaded" else "Download",
+                            modifier = Modifier.size(20.dp),
+                            tint = if (isDownloaded) MaterialTheme.colorScheme.primary
+                                   else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                IconButton(onClick = {
+                    // The queue panel lives in the main scaffold; collapse the
+                    // full-screen overlay so it is visible.
+                    onClose()
+                    appState.openQueuePanel()
+                }) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.QueueMusic,
+                        "Queue",
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
                 DropdownMenu(expanded = showSleepMenu, onDismissRequest = { showSleepMenu = false }) {
                     listOf(0, 15, 30, 45, 60, 90).forEach { minutes ->
