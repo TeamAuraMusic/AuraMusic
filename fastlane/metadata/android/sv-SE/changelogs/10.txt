@@ -1,0 +1,4 @@
+- Första F-Droid-versionen
+- Stöd för videouppspelning
+- Visning och översättning av låttexter
+- Strömma musik från YouTube Music

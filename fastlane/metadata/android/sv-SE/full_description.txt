@@ -1,0 +1,15 @@
+Aura Music är en musikspelare med öppen källkod där du kan strömma musik direkt från YouTube Music.
+
+Funktioner:
+- Strömma musik från YouTube Music
+- Stöd för videouppspelning
+- Visa och översätta låttexter
+- Inställningar för ljudkvalitet
+- Uppspelning i bakgrunden
+- Hantera uppspelningskön
+- Sökfunktion
+- Bläddra bland artister och album
+
+Det här är FOSS-versionen (fri programvara med öppen källkod), kompatibel med F-Droid. Den innehåller inga beroenden till Google Play Services.
+
+Licens: GPL-3.0
