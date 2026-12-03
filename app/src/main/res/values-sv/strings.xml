@@ -101,7 +101,8 @@
     <string name="search_suggestions">Förslag</string>
     <string name="search_failed">Sökningen misslyckades</string>
     <plurals name="n_selected">
-        <item quantity="other">%d markerade</item>
+        <item quantity="one">%d valt objekt</item>
+        <item quantity="other">%d valda objekt</item>
     </plurals>
     <string name="history">Historik</string>
     <string name="progress_percent">%s%%</string>
@@ -1150,7 +1151,7 @@
     <string name="lock_screen_player_lyrics_desc">Synkroniserad låttext i den utfällda spelaren på låsskärmen</string>
     <string name="lock_screen_player_permission">Tillåt visning ovanpå andra appar</string>
     <string name="lock_screen_player_permission_desc">Krävs för att visa spelaren på låsskärmen. Tryck för att tillåta.</string>
-    <string name="lock_screen_player_aod">Always On Display</string>
+    <string name="lock_screen_player_aod">Skärm som alltid är på</string>
     <string name="lock_screen_player_aod_desc">Visa en nedtonad klocka och låten som spelas medan musiken är igång. Drar mer batteri.</string>
     <string name="lock_screen_player_collapse">Fäll ihop</string>
     <string name="lock_screen_player_this_phone">Den här telefonen</string>
