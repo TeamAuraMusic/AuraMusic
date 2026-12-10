@@ -35,15 +35,19 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
 
-        // LastFM API keys from GitHub Secrets
-        val lastFmKey = localProperties.getProperty("LASTFM_API_KEY") ?: System.getenv("LASTFM_API_KEY") ?: ""
-        val lastFmSecret = localProperties.getProperty("LASTFM_SECRET") ?: System.getenv("LASTFM_SECRET") ?: ""
+        // Last.fm API key/secret: public, hardcoded constants (extractable from the
+        // published APK). They must live in source so F-Droid's rebuild produces the
+        // identical APK for reproducible-build verification (Binaries:).
+        val lastFmKey = "ee37f3931db0c91b74aa7da3591b46b8"
+        val lastFmSecret = "dc50957a1702d0e4907f0ae603de882d"
 
         buildConfigField("String", "LASTFM_API_KEY", "\"$lastFmKey\"")
         buildConfigField("String", "LASTFM_SECRET", "\"$lastFmSecret\"")
 
-        // BetterLyrics API key from GitHub Secrets
-        val betterLyricsKey = localProperties.getProperty("BETTERLYRICS_API_KEY") ?: System.getenv("BETTERLYRICS_API_KEY") ?: ""
+        // BetterLyrics API key: intentionally empty in source (the v3.2.0 release APK
+        // shipped with "", and the provider works without a key -- see BetterLyrics.kt).
+        // Hardcoding "" keeps every build deterministic and reproducible.
+        val betterLyricsKey = ""
         buildConfigField("String", "BETTERLYRICS_API_KEY", "\"$betterLyricsKey\"")
 
         // Discord application ID used for OAuth2 login and Rich Presence

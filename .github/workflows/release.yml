@@ -105,7 +105,7 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
         with:
-          packages: 'platform-tools'
+          packages: 'platform-tools build-tools;34.0.0'
 
       - name: Prepare release metadata
         id: metadata
@@ -248,10 +248,10 @@ jobs:
           cat > local.properties << EOF
           sdk.dir=$ANDROID_HOME
 
-          # LastFM API Keys
-          LASTFM_API_KEY=${{ secrets.LASTFM_API_KEY }}
-          LASTFM_SECRET=${{ secrets.LASTFM_SECRET }}
-
+          # NOTE: Last.fm keys are hardcoded constants in app/build.gradle.kts
+          # (public; extractable from the APK). Do NOT re-add secret injection here:
+          # env-injected values would diverge from F-Droid's rebuild and break
+          # reproducible-build verification (Binaries:).
           # Paths are resolved relative to the app module
           debug.storeFile=keystore/debug.keystore
           debug.storePassword=${{ secrets.DEBUG_STORE_PASSWORD }}
@@ -325,6 +325,30 @@ jobs:
           path: release-artifacts/*
           if-no-files-found: error
 
+      # Reproducible builds: the release tag MUST point at the exact commit the
+      # APKs were built from (github.sha). Tagging after the release-notes
+      # commit below would make F-Droid rebuild a different tree and fail
+      # verification. When triggered by an existing tag push, that tag already
+      # points at the built commit, so nothing to do.
+      - name: Create tag on built commit
+        env:
+          TAG_NAME: ${{ steps.metadata.outputs.tag_name }}
+          RELEASE_TITLE: ${{ steps.metadata.outputs.release_title }}
+        run: |
+          set -euo pipefail
+          git fetch --tags
+          if git rev-parse "${TAG_NAME}" >/dev/null 2>&1; then
+            echo "Tag ${TAG_NAME} already exists; verifying it points at the built commit."
+            existing="$(git rev-list -n 1 "${TAG_NAME}")"
+            if [ "${existing}" != "${GITHUB_SHA}" ]; then
+              echo "ERROR: tag ${TAG_NAME} points at ${existing}, but APKs were built from ${GITHUB_SHA}. Aborting." >&2
+              exit 1
+            fi
+          else
+            git tag -a "${TAG_NAME}" -m "${RELEASE_TITLE}" "${GITHUB_SHA}"
+            git push origin "${TAG_NAME}"
+          fi
+
       - name: Commit release files
         env:
           TAG_NAME: ${{ steps.metadata.outputs.tag_name }}
@@ -343,20 +367,6 @@ jobs:
             else
               git push origin "HEAD:${GITHUB_REF_NAME}"
             fi
-          fi
-
-      - name: Create tag
-        env:
-          TAG_NAME: ${{ steps.metadata.outputs.tag_name }}
-          RELEASE_TITLE: ${{ steps.metadata.outputs.release_title }}
-        run: |
-          set -euo pipefail
-          git fetch --tags
-          if git rev-parse "${TAG_NAME}" >/dev/null 2>&1; then
-            echo "Tag ${TAG_NAME} already exists; using existing tag."
-          else
-            git tag -a "${TAG_NAME}" -m "${RELEASE_TITLE}"
-            git push origin "${TAG_NAME}"
           fi
 
       - name: Create or update GitHub release
