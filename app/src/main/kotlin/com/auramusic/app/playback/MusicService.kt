@@ -1548,26 +1548,37 @@ class MusicService :
             }
 
             AudioManager.AUDIOFOCUS_LOSS -> {
+                // Another app took the audio for good (YouTube, a video app, the TV
+                // launcher's preview). Pause and stay paused: resuming when that app
+                // lets go is what brought music back underneath another player.
                 hasAudioFocus = false
-                wasPlayingBeforeAudioFocusLoss = player.isPlaying
-                if (player.isPlaying) {
+                if (player.isPlaying || player.playWhenReady) {
                     player.pause()
                 }
+                // Re-arm after pause(): ExoPlayer reports a programmatic pause as a
+                // user request, which clears this flag in onPlayWhenReadyChanged.
+                wasPlayingBeforeAudioFocusLoss = false
+                // Drop the request too. Leaving it registered kept us a pending focus
+                // client, so the system handed focus back later and we resumed alone.
                 abandonAudioFocus()
                 lastAudioFocusState = focusChange
             }
 
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                val wasPlaying = player.isPlaying
                 hasAudioFocus = false
-                wasPlayingBeforeAudioFocusLoss = player.isPlaying
-                if (player.isPlaying) {
+                if (wasPlaying) {
                     player.pause()
                 }
+                // Set after pause(), see the note above.
+                wasPlayingBeforeAudioFocusLoss = wasPlaying
                 lastAudioFocusState = focusChange
             }
 
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                hasAudioFocus = false
+                // Focus is still ours, only quieter. Marking it lost made the next
+                // event re-request focus and pause playback while it was ducked.
+                hasAudioFocus = true
                 wasPlayingBeforeAudioFocusLoss = player.isPlaying
                 if (player.isPlaying) {
                     player.volume = if (isMuted.value) 0f else (playerVolume.value * 0.2f)
@@ -1586,21 +1597,42 @@ class MusicService :
     private fun requestAudioFocus(): Boolean {
         if (hasAudioFocus) return true
 
-        audioFocusRequest?.let { request ->
-            val result = audioManager.requestAudioFocus(request)
-            hasAudioFocus = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-            return hasAudioFocus
+        val request = audioFocusRequest ?: return false
+        return when (audioManager.requestAudioFocus(request)) {
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> {
+                hasAudioFocus = true
+                true
+            }
+
+            AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> {
+                // "You may start later", not "start now". On TV the launcher or a
+                // video app often holds focus when playback starts, and playing
+                // anyway is what left AuraMusic audible under other apps: a player
+                // without focus never receives the LOSS that would pause it.
+                Timber.tag(TAG).i("Audio focus delayed; pausing instead of playing over the other app")
+                hasAudioFocus = false
+                if (player.playWhenReady) {
+                    player.pause()
+                }
+                wasPlayingBeforeAudioFocusLoss = false
+                false
+            }
+
+            else -> {
+                Timber.tag(TAG).w("Audio focus request denied")
+                hasAudioFocus = false
+                if (player.playWhenReady) {
+                    player.pause()
+                }
+                false
+            }
         }
-        return false
     }
 
     private fun abandonAudioFocus() {
-        if (hasAudioFocus) {
-            audioFocusRequest?.let { request ->
-                audioManager.abandonAudioFocusRequest(request)
-                hasAudioFocus = false
-            }
-        }
+        val request = audioFocusRequest ?: return
+        runCatching { audioManager.abandonAudioFocusRequest(request) }
+        hasAudioFocus = false
     }
 
     private fun clearPersistedQueueFiles() {
