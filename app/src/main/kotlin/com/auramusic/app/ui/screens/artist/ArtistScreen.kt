@@ -17,12 +17,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -75,6 +78,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -187,6 +191,20 @@ fun ArtistScreen(
     val lazyListState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
     var showLocal by rememberSaveable { mutableStateOf(false) }
+
+    // The hero is drawn behind the transparent top bar, so the list itself gets no top
+    // padding: the status bar + app bar height is applied inside the hero instead.
+    // This keeps the photo and its canvas reaching the very top of the screen, under
+    // the back and copy-link icons, instead of starting below the bar.
+    val layoutDirection = LocalLayoutDirection.current
+    val playerAwarePadding = LocalPlayerAwareWindowInsets.current.asPaddingValues()
+    val heroTopPadding = playerAwarePadding.calculateTopPadding()
+    val listContentPadding = PaddingValues(
+        start = playerAwarePadding.calculateStartPadding(layoutDirection),
+        end = playerAwarePadding.calculateEndPadding(layoutDirection),
+        bottom = playerAwarePadding.calculateBottomPadding(),
+    )
+
     val heroThumbnail = artistPage?.artist?.thumbnail ?: libraryArtist?.artist?.thumbnailUrl
     val accent = rememberArtworkAccent(heroThumbnail)
 
@@ -222,7 +240,7 @@ fun ArtistScreen(
     ) {
         LazyColumn(
             state = lazyListState,
-            contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
+            contentPadding = listContentPadding,
         ) {
             if (artistPage == null && !showLocal) {
                 item(key = "shimmer") {
@@ -332,9 +350,10 @@ fun ArtistScreen(
                     val backgroundColor = MaterialTheme.colorScheme.background
 
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        // Full hero artist photo below the top bar, with a parallax drift
-                        // and a fade into the background behind the name. It starts below
-                        // the bar so the photo and its canvas are never cut off at the top.
+                        // Full-bleed hero artist photo from the very top of the screen, behind
+                        // the transparent top bar, with a parallax drift and a fade into the
+                        // background behind the name. This lets the photo and its canvas run
+                        // up under the back and copy-link icons instead of starting below them.
                         BoxWithConstraints(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -346,7 +365,7 @@ fun ArtistScreen(
                             val heroHeight = if (thumbnail != null) {
                                 maxWidth.coerceIn(380.dp, 560.dp)
                             } else {
-                                220.dp
+                                heroTopPadding + 220.dp
                             }
 
                             Box(
