@@ -245,11 +245,11 @@ fun ArtistScreen(
             if (artistPage == null && !showLocal) {
                 item(key = "shimmer") {
                     ShimmerHost {
-                        // Hero image placeholder
+                        // Hero image placeholder, matching the hero's top-inset height
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(320.dp),
+                                .height(heroTopPadding + 320.dp),
                         ) {
                             Spacer(
                                 modifier = Modifier
@@ -360,10 +360,11 @@ fun ArtistScreen(
                                 .onSizeChanged { heroHeightPx = it.height }
                                 .clipToBounds(),
                         ) {
-                            // Square, like the artist photo and its canvas, so both show
-                            // whole instead of losing their top or sides to the crop.
+                            // The panel gains the top inset so the artwork below the
+                            // transparent bar keeps its former visible height instead of
+                            // being clipped or looking pushed down.
                             val heroHeight = if (thumbnail != null) {
-                                maxWidth.coerceIn(380.dp, 560.dp)
+                                maxWidth.coerceIn(380.dp, 560.dp) + heroTopPadding
                             } else {
                                 heroTopPadding + 220.dp
                             }
