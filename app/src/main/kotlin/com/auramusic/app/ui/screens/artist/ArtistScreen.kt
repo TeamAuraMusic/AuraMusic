@@ -249,7 +249,7 @@ fun ArtistScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(heroTopPadding + 320.dp),
+                                .height(heroTopPadding + 360.dp),
                         ) {
                             Spacer(
                                 modifier = Modifier
@@ -362,11 +362,12 @@ fun ArtistScreen(
                         ) {
                             // The panel gains the top inset so the artwork below the
                             // transparent bar keeps its former visible height instead of
-                            // being clipped or looking pushed down.
+                            // being clipped or looking pushed down. Slightly taller than
+                            // wide gives the header a fuller, less cramped feel.
                             val heroHeight = if (thumbnail != null) {
-                                maxWidth.coerceIn(380.dp, 560.dp) + heroTopPadding
+                                (maxWidth * 1.15f).coerceIn(440.dp, 640.dp) + heroTopPadding
                             } else {
-                                heroTopPadding + 220.dp
+                                heroTopPadding + 260.dp
                             }
 
                             Box(
