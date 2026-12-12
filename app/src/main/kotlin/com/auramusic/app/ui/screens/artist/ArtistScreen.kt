@@ -72,10 +72,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -102,7 +100,6 @@ import com.auramusic.app.LocalListenTogetherManager
 import com.auramusic.app.LocalPlayerAwareWindowInsets
 import com.auramusic.app.LocalPlayerConnection
 import com.auramusic.app.R
-import com.auramusic.app.constants.AppBarHeight
 import com.auramusic.app.constants.HideExplicitKey
 import com.auramusic.app.constants.ShowArtistDescriptionKey
 import com.auramusic.app.constants.ShowArtistSubscriberCountKey
@@ -190,13 +187,6 @@ fun ArtistScreen(
     val lazyListState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
     var showLocal by rememberSaveable { mutableStateOf(false) }
-    val density = LocalDensity.current
-
-    // The hero is drawn under the transparent top bar, so it is pulled up by the bar's height.
-    val systemBarsTopPadding = WindowInsets.systemBars.asPaddingValues().calculateTopPadding()
-    val topBarHeight = systemBarsTopPadding + AppBarHeight
-    val topBarHeightPx = with(density) { topBarHeight.roundToPx() }
-
     val heroThumbnail = artistPage?.artist?.thumbnail ?: libraryArtist?.artist?.thumbnailUrl
     val accent = rememberArtworkAccent(heroThumbnail)
 
@@ -237,14 +227,12 @@ fun ArtistScreen(
         ) {
             if (artistPage == null && !showLocal) {
                 item(key = "shimmer") {
-                    ShimmerHost(
-                        modifier = Modifier.drawUnderTopBar(topBarHeightPx),
-                    ) {
+                    ShimmerHost {
                         // Hero image placeholder
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(topBarHeight + 320.dp),
+                                .height(320.dp),
                         ) {
                             Spacer(
                                 modifier = Modifier
@@ -252,7 +240,7 @@ fun ArtistScreen(
                                     .shimmer()
                                     .background(MaterialTheme.colorScheme.onSurface)
                                     .fadingEdge(
-                                        top = topBarHeight,
+                                        top = 0.dp,
                                         bottom = 200.dp,
                                     ),
                             )
@@ -345,19 +333,21 @@ fun ArtistScreen(
                     val backgroundColor = MaterialTheme.colorScheme.background
 
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        // Immersive hero: full-bleed artist photo under the top bar with a
-                        // parallax drift, fading into the background behind the name.
+                        // Full hero artist photo below the top bar, with a parallax drift
+                        // and a fade into the background behind the name. It starts below
+                        // the bar so the photo and its canvas are never cut off at the top.
                         BoxWithConstraints(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .onSizeChanged { heroHeightPx = it.height }
-                                .drawUnderTopBar(topBarHeightPx)
                                 .clipToBounds(),
                         ) {
+                            // Square, like the artist photo and its canvas, so both show
+                            // whole instead of losing their top or sides to the crop.
                             val heroHeight = if (thumbnail != null) {
-                                (maxWidth * 1.05f).coerceIn(380.dp, 560.dp)
+                                maxWidth.coerceIn(380.dp, 560.dp)
                             } else {
-                                topBarHeight + 220.dp
+                                220.dp
                             }
 
                             Box(
@@ -1171,17 +1161,6 @@ fun ArtistScreen(
             scrolledContainerColor = appBarSurface.copy(alpha = appBarAlpha),
         )
     )
-}
-
-/**
- * Lays the content out [shiftPx] higher than its slot and reports that much less height,
- * so the hero sits under the transparent top bar without leaving a gap below it.
- */
-private fun Modifier.drawUnderTopBar(shiftPx: Int): Modifier = layout { measurable, constraints ->
-    val placeable = measurable.measure(constraints)
-    layout(placeable.width, (placeable.height - shiftPx).coerceAtLeast(0)) {
-        placeable.place(0, -shiftPx)
-    }
 }
 
 /** Accent section header; the whole row and the chevron open [onMoreClick] when given. */
