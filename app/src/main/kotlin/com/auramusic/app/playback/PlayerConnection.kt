@@ -28,6 +28,7 @@ import com.auramusic.app.playback.queues.Queue
 import com.auramusic.app.utils.reportException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -47,10 +48,18 @@ import timber.log.Timber
     private companion object {
         private const val TAG = "PlayerConnection"
         private const val PLAYER_INIT_TIMEOUT_MS = 5000L // 5 second timeout for player initialization
+
+        /**
+         * How long a playback error must last before the error view is shown. The service
+         * retries stream errors after 2-4s (and up to 8s), so a shorter window would paint
+         * the error over a player that is about to resume by itself.
+         */
+        private const val ERROR_OVERLAY_GRACE_MS = 6_000L
     }
 
     val service = binder.service
     private val playerReadinessFlow = service.isPlayerReady
+    private val connectionScope = scope
     
     /**
      * Safe player accessor checks readiness & handles errors.
@@ -176,6 +185,7 @@ import timber.log.Timber
     val canSkipNext = MutableStateFlow(true)
 
     val error = MutableStateFlow<PlaybackException?>(null)
+    private var errorPublishJob: Job? = null
     val isMuted = service.isMuted
 
     val videoModeEnabled = service.videoModeEnabled
@@ -497,7 +507,9 @@ import timber.log.Timber
 
     override fun onPlaybackStateChanged(state: Int) {
         playbackState.value = state
-        error.value = player.playerError
+        // No error mirroring here: state changes happen mid-retry (STATE_IDLE while the
+        // service re-resolves), which would republish the error and defeat the grace window
+        // in [onPlayerErrorChanged]. That callback is the single source of truth.
     }
 
     override fun onPlayWhenReadyChanged(
@@ -551,10 +563,24 @@ import timber.log.Timber
     }
 
     override fun onPlayerErrorChanged(playbackError: PlaybackException?) {
-        if (playbackError != null) {
-            reportException(playbackError)
+        errorPublishJob?.cancel()
+        if (playbackError == null) {
+            error.value = null
+            return
         }
-        error.value = playbackError
+        reportException(playbackError)
+        // A stream error on an uncached song is usually transient: the service throws away
+        // the stale URL/PO token, re-resolves, and playback carries on a few seconds later.
+        // Publishing the error at once painted the full error view over the player for the
+        // whole retry window ("an error covers playback, then it continues playing"). Wait
+        // out that window first and only show the error if the player is still failing.
+        errorPublishJob = connectionScope.launch {
+            delay(ERROR_OVERLAY_GRACE_MS)
+            val stillFailing = runCatching { player.playerError }.getOrNull()
+            if (stillFailing != null) {
+                error.value = stillFailing
+            }
+        }
     }
 
     private fun updateCanSkipPreviousAndNext() {
@@ -589,8 +615,10 @@ import timber.log.Timber
             disposed = true
             readinessJob?.cancel()
             playerFlowJob?.cancel()
+            errorPublishJob?.cancel()
             readinessJob = null
             playerFlowJob = null
+            errorPublishJob = null
             attachedPlayer?.removeListener(this)
             attachedPlayer = null
             Timber.tag(TAG).d("PlayerConnection disposed successfully")
