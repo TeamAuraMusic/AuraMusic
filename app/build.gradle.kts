@@ -9,8 +9,8 @@ if (localPropertiesFile.exists()) {
 }
 
 // One version for every AuraMusic app (Android mobile/TV and Desktop).
-val sharedVersionName = (findProperty("auramusic.versionName") as? String)?.takeIf { it.isNotBlank() } ?: "3.2.0"
-val sharedVersionCode = (findProperty("auramusic.versionCode") as? String)?.toIntOrNull() ?: 29
+val sharedVersionName = (findProperty("auramusic.versionName") as? String)?.takeIf { it.isNotBlank() } ?: "3.3.0"
+val sharedVersionCode = (findProperty("auramusic.versionCode") as? String)?.toIntOrNull() ?: 30
 plugins {
     id("com.android.application")
     alias(libs.plugins.hilt)

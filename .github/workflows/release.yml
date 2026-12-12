@@ -29,12 +29,20 @@ on:
         required: true
         default: false
         type: boolean
+      release_desktop:
+        description: 'Also build and attach the Windows desktop installers (off by default; the desktop app is not ready for release yet)'
+        required: true
+        default: false
+        type: boolean
 
 env:
   JAVA_VERSION: '21'
 
 jobs:
   desktop:
+    # Desktop is deliberately opt-in. A tag push has no inputs, so it stays off and
+    # the GitHub release contains Android APKs only until the desktop app is ready.
+    if: ${{ github.event.inputs.release_desktop == 'true' }}
     runs-on: windows-latest
     permissions:
       contents: read
@@ -79,6 +87,8 @@ jobs:
 
   release:
     needs: desktop
+    # Run even when the optional desktop job was skipped; only block if it ran and failed.
+    if: ${{ always() && (needs.desktop.result == 'success' || needs.desktop.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -91,6 +101,7 @@ jobs:
           fetch-depth: 0
 
       - name: Download desktop installers
+        if: ${{ github.event.inputs.release_desktop == 'true' }}
         uses: actions/download-artifact@v4
         with:
           name: AuraMusic-Desktop-Windows
@@ -291,6 +302,7 @@ jobs:
         env:
           VERSION_NAME: ${{ steps.metadata.outputs.version_name }}
           VERSION_CODE: ${{ steps.metadata.outputs.version_code }}
+          RELEASE_DESKTOP: ${{ github.event.inputs.release_desktop || 'false' }}
         run: |
           set -euo pipefail
           mkdir -p release-artifacts
@@ -314,7 +326,9 @@ jobs:
           test -n "$tv_apk"
           cp "$tv_apk" release-artifacts/AuraMusic-Tv.apk
 
-          find desktop-artifacts -type f \( -name '*.msi' -o -name '*.exe' \) -exec cp {} release-artifacts/ \;
+          if [ "${RELEASE_DESKTOP}" = "true" ]; then
+            find desktop-artifacts -type f \( -name '*.msi' -o -name '*.exe' \) -exec cp {} release-artifacts/ \;
+          fi
 
           ls -la release-artifacts
 

@@ -15,8 +15,8 @@ plugins {
 }
 
 // Same version and build number as the Android app; see gradle.properties.
-val desktopVersionName = (findProperty("auramusic.versionName") as? String)?.takeIf { it.isNotBlank() } ?: "3.2.0"
-val desktopVersionCode = (findProperty("auramusic.versionCode") as? String)?.toIntOrNull() ?: 29
+val desktopVersionName = (findProperty("auramusic.versionName") as? String)?.takeIf { it.isNotBlank() } ?: "3.3.0"
+val desktopVersionCode = (findProperty("auramusic.versionCode") as? String)?.toIntOrNull() ?: 30
 
 // ── Installer version ─────────────────────────────────────────────────────────
 // Windows Installer refuses to install a package whose ProductVersion is not

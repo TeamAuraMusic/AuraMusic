@@ -1,3 +1,104 @@
+# AuraMusic v3.3.0 (Build 30) Release Notes
+
+> [!NOTE]
+> AuraMusic 3.3.0 refreshes the collection screens with larger, edge-to-edge artwork; gives the phone a lock screen player of its own with lyrics and waveform scrubbing; makes TV launcher previews play audio and keeps recommendations fresh; and adds a Settings > Playback toggle for Aura Canvas. It also fixes streamed playback, video queue behaviour and TV playback, and makes release builds reproducible. Desktop work in this range is not part of this release.
+
+## What's New
+
+### Collection Screens
+- Redesigned the album, artist, playlist, channel and library-mix screens with a shared visual language.
+- Added full-bleed hero headers with artwork-derived accent colours and rounded shelves.
+- The artist header now reaches the top of the screen behind the back and copy-link icons, with the thumbnail and canvas kept at full height below the bar.
+- The artist top bar stays clear over the artwork and fades in once the name scrolls beneath it.
+- Hidden playlists are filtered consistently across menus and collection screens.
+
+### Lock Screen Player
+- Added an AuraMusic lock screen player with lyrics.
+- Redesigned it in a One UI 9 style.
+- Added a waveform slider, always-on display transport controls and more reliable playback.
+- Fixed the lock-screen loading indicator colour and lyrics loader.
+
+### Video and Queue
+- The floating video can be moved, and the queue has its own menu.
+- Videos have their own menu, pasted playlist links open, and the Automix blend is smoother.
+- Video progress now resets with the session, not only on resume.
+- The mobile video queue matches TV: stable order, auto-scroll and load more.
+- Downloaded videos now start with the network off, AOD transport controls work, and home refreshes correctly.
+- The Videos tab fills from the top and no longer blanks while refreshing.
+- Video sections are drawn from several channels, and the queue and Videos tab no longer flash.
+- The TV queue follows what is playing, and captions are readable from a sofa.
+- The player no longer keeps a second copy of the queue.
+
+### Android TV and Projectivy
+- Projectivy launcher cards can play focus previews with audio.
+- Launcher recommendations refresh, rotate and prioritise Quick Picks.
+- Preview programs are reconciled by stable identity, overlapping refreshes are coalesced and stale preview URIs are cleared.
+- Previews reuse the playback resolver and prewarm focused and adjacent audio.
+- Artwork stays pinned through card motion; preview overlays are replaced on focus change and stale frames are masked.
+- Added the AuraMusic icon to TV recommendation channels and channel settings.
+- Fixed TV channel refresh and ciphered playback.
+- TV checks for updates on launch and can install them in-app.
+- TV playlists load by YouTube `browseId`, and VPN probes are treated as inconclusive.
+- Music keeps playing when leaving the TV app, and the dimming amount is adjustable.
+
+### Aura Canvas
+- Added a Settings > Playback toggle for Aura Canvas looping videos on phone and TV.
+
+### Library and Navigation
+- Downloaded songs now appear in the Albums and Artists library tabs.
+- Jumping to Home from a search clears the search stack.
+- Hide playlist is available in every playlist menu and hides playlists everywhere.
+
+### Playback and Reliability
+- Fixed streamed songs dying mid-play with `IO_BAD_HTTP_STATUS`.
+- Kept the error view off the player during stream retries.
+- Paused playback when another app holds audio focus on TV.
+- Made release builds reproducible by hardcoding the public API keys in source and tagging the exact built commit.
+
+### Translations
+- Swedish, French, Russian, Czech, Croatian and Turkish updates via Weblate.
+
+## Bug Fixes
+- Fixed playback stopping on streamed songs with `IO_BAD_HTTP_STATUS`.
+- Fixed the error view covering the player during retries.
+- Fixed audio focus handling on TV.
+- Fixed the lock-screen loading indicator and lyrics loader.
+- Fixed video queue ordering, auto-scroll and load-more behaviour.
+- Fixed downloaded videos not starting offline.
+- Fixed the Videos tab blanking while refreshing and sections flashing.
+- Fixed TV channel refresh, ciphered playback and the channel icon.
+- Fixed stale Projectivy preview artwork and preview overlay placement.
+- Fixed hidden-playlist filtering across menus and collection screens.
+
+## Build Update
+- Version: 3.3.0 (Build 30)
+- VersionCode: 30
+- Desktop: not included in this release.
+
+---
+
+## Contributors
+
+Thank you to everyone who contributed to this release — including first-time contributors, whose work is just as welcome:
+
+- **@chila254** (Franklin Finyange) — project lead; 46 commits and 13 merges
+- **@Glx28** (sondre) — 66 commits and 8 pull requests: [#26](https://github.com/TeamAuraMusic/AuraMusic/pull/26) (TV channel refresh and ciphered playback), [#27](https://github.com/TeamAuraMusic/AuraMusic/pull/27) (AuraMusic icon in TV channel settings), [#35](https://github.com/TeamAuraMusic/AuraMusic/pull/35) (launcher recommendations), [#36](https://github.com/TeamAuraMusic/AuraMusic/pull/36) (refresh coalescing and stale preview URIs), [#39](https://github.com/TeamAuraMusic/AuraMusic/pull/39) (animated Projectivy focus previews), [#40](https://github.com/TeamAuraMusic/AuraMusic/pull/40) (preview resolver), [#41](https://github.com/TeamAuraMusic/AuraMusic/pull/41) (preview alignment and startup), [#42](https://github.com/TeamAuraMusic/AuraMusic/pull/42) (focus and adjacent audio prewarm)
+- **@EnzoMorano** (Enzo Morano) — 4 commits and 4 pull requests: [#31](https://github.com/TeamAuraMusic/AuraMusic/pull/31) (Aura Canvas toggle), [#32](https://github.com/TeamAuraMusic/AuraMusic/pull/32) (downloaded songs in Albums and Artists), [#33](https://github.com/TeamAuraMusic/AuraMusic/pull/33) (clear search stack on Home), [#34](https://github.com/TeamAuraMusic/AuraMusic/pull/34) (TV Aura Canvas toggle)
+- **@Zokii0** — 1 commit and pull request [#44](https://github.com/TeamAuraMusic/AuraMusic/pull/44) (TV banner, Start radio, loudness normalization and playback fixes)
+- **@Mickael81** (Mickaël Binos) — French translations
+- **@vityamolodets000-ctrl** (vityatii) — Russian translations
+- **@Luk1no** — Czech translation
+- **Daniel Nylander** — Swedish translations via Weblate (no GitHub handle linked)
+- **Tin Cole** — Croatian translation via Weblate (no GitHub handle linked)
+- **musab küçük** — Turkish translation via Weblate (no GitHub handle linked)
+- **Weblate** (translation platform) and the Weblate community
+
+---
+
+Full Changelog: https://github.com/TeamAuraMusic/AuraMusic/compare/v3.2.0...v3.3.0
+
+---
+
 # AuraMusic v3.2.0 (Build 29) Release Notes
 
 > [!NOTE]
