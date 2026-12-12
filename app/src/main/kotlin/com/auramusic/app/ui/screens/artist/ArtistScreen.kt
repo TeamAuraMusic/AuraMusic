@@ -203,9 +203,8 @@ fun ArtistScreen(
             }
         }
     }
-    val transparentAppBar by remember {
-        derivedStateOf { appBarAlpha < 0.01f }
-    }
+    // True while the hero is still above the bar; then the bar shows no strip and its
+    // icons sit straight over the photo and the canvas.
 
     // Grid items carry 12dp of padding of their own, so 4dp here gives every shelf a 16dp edge.
     val shelfContentPadding = WindowInsets.systemBars
@@ -1114,12 +1113,19 @@ fun ArtistScreen(
         )
     }
 
-    // Transparent over the hero; a solid surface and the artist name fade in once the
-    // name has scrolled under the bar.
-    val appBarSurface = MaterialTheme.colorScheme.surface
+    // Solid once the name is under the bar; a clear strip that follows the
+    // artist page's own scrolled colour before that. The bar sits outside the scroll
+    // column, so the photo and the canvas never cover its back button or copy-link icon.
+    // While the hero is still on screen the bar draws no strip at all, so the back
+    // button and the copy link icon sit straight over the photo and the canvas.
+    val appBarSurface = if (appBarAlpha < 0.01f) {
+        MaterialTheme.colorScheme.background.copy(alpha = 0.0f)
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
     TopAppBar(
         title = {
-            if (!transparentAppBar) {
+            if (appBarAlpha >= 0.01f) {
                 Text(
                     text = artistPage?.artist?.title ?: libraryArtist?.artist?.name.orEmpty(),
                     maxLines = 1,
