@@ -117,3 +117,5 @@ app/build.gradle.kts
 # Local translation review tables
 /docs/zh-CN-translation-review.md
 /docs/zh-CN-translation-review.csv
+# CI/CD secret exports (base64)
+ci-secrets/
