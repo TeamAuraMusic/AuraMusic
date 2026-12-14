@@ -1165,4 +1165,10 @@
     <string name="hidden_playlists_empty">Inga dolda spellistor</string>
     <string name="playlist_hidden">Spellistan har dolts</string>
     <string name="playlist_unhidden">Spellistan visas igen</string>
+    <string name="video_player_fullscreen">Helskärm</string>
+    <string name="wrapped_christmas_intro_title">God jul</string>
+    <string name="wrapped_yearly_intro_title">Gott nytt år</string>
+    <string name="wrapped_yearly_intro_subtitle">Ditt hela år i musik</string>
+    <string name="wrapped_christmas_thank_you">God jul och tack för att du lyssnar</string>
+    <string name="wrapped_yearly_thank_you">Gott nytt år och tack för att du lyssnar</string>
 </resources>
