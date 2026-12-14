@@ -2085,7 +2085,14 @@ class MusicService :
     fun seekToQueuedVideo(next: Boolean): Boolean {
         if (next && !hasNextQueuedVideo()) return false
         if (!next && !hasPreviousQueuedVideo()) return false
-        if (next) player.seekToNextMediaItem() else player.seekToPreviousMediaItem()
+        if (next) {
+            player.seekToNextMediaItem()
+        } else {
+            // Not seekToPreviousMediaItem(): a few seconds in, that restarts the
+            // current item instead of moving, and the button looks broken even
+            // though an older video is waiting in the queue.
+            player.seekTo(player.currentMediaItemIndex - 1, 0L)
+        }
         return true
     }
 

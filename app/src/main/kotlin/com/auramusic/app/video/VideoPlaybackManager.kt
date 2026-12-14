@@ -1942,10 +1942,9 @@ object VideoPlaybackManager {
 
     fun playPrevious() {
         val exo = player
-        // Under repeat one the previous item is the one already playing, so going
-        // there again is the same non-answer as it was for next: it read as the
-        // button doing nothing. Restarts the video instead, which is what going
-        // back from the start of a track has always meant everywhere else.
+        // Repeat one always restarts this video. So does a queue with nothing
+        // before this video: the button must never look dead, so it starts the
+        // current video again instead of doing nothing.
         if (exo != null && exo.repeatMode == Player.REPEAT_MODE_ONE) {
             exo.seekTo(0L)
             exo.play()
@@ -1955,21 +1954,25 @@ object VideoPlaybackManager {
             return
         }
         val queue = _uiState.value.queue
-        if (queue.isEmpty()) return
-        val currentId = _uiState.value.session?.videoId ?: return
+        val currentId = _uiState.value.session?.videoId
         val currentIndex = queue.indexOfFirst { it.videoId == currentId }
         if (currentIndex > 0) {
             val prevItem = queue[currentIndex - 1]
-            val ctx = currentContext ?: return
-            playWithDetails(
-                context = ctx,
-                videoId = prevItem.videoId,
-                title = prevItem.title,
-                channelName = prevItem.channelName,
-                channelId = prevItem.channelId,
-                channelThumbnail = prevItem.thumbnail,
-            )
+            val ctx = currentContext
+            if (ctx != null) {
+                playWithDetails(
+                    context = ctx,
+                    videoId = prevItem.videoId,
+                    title = prevItem.title,
+                    channelName = prevItem.channelName,
+                    channelId = prevItem.channelId,
+                    channelThumbnail = prevItem.thumbnail,
+                )
+                return
+            }
         }
+        exo?.seekTo(0L)
+        exo?.play()
     }
 
     fun toggleLike() {

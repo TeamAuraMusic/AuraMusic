@@ -1288,12 +1288,9 @@ private fun PlayerCenterControls(
         horizontalArrangement = Arrangement.spacedBy(36.dp, Alignment.CenterHorizontally),
     ) {
         OverlayIconButton(
-            icon = R.drawable.replay,
-            contentDescription = stringResource(R.string.seek_backward_dynamic),
-            onClick = {
-                val (pos, dur) = VideoPlaybackManager.positionState.value
-                VideoPlaybackManager.seekTo((pos - 10_000L).coerceIn(0L, dur))
-            },
+            icon = R.drawable.ic_skip_previous,
+            contentDescription = stringResource(R.string.previous),
+            onClick = { VideoPlaybackManager.playPrevious() },
             size = 52.dp,
             iconSize = 28.dp,
         )
@@ -1346,12 +1343,9 @@ private fun PlayerCenterControls(
             }
         }
         OverlayIconButton(
-            icon = R.drawable.fast_forward,
-            contentDescription = stringResource(R.string.seek_forward_dynamic),
-            onClick = {
-                val (pos, dur) = VideoPlaybackManager.positionState.value
-                VideoPlaybackManager.seekTo((pos + 10_000L).coerceIn(0L, dur))
-            },
+            icon = R.drawable.ic_skip_next,
+            contentDescription = stringResource(R.string.video_player_up_next),
+            onClick = { VideoPlaybackManager.playNext() },
             size = 52.dp,
             iconSize = 28.dp,
         )
