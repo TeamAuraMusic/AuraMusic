@@ -536,24 +536,11 @@ import javax.inject.Inject
         }
         restartJob = viewModelScope.launch {
             delay(delayMs)
-            if (isAppInForeground && voiceEnabled && wakeWordEnabled && hasMicPermission
-                && _uiState.value.mode == VoiceMode.WAKE_WORD && !_uiState.value.isVisible
-            ) {
-                voiceCommandManager.startListening(RecognitionMode.WAKE_WORD)
-            }
+            // The live wake-word path is the Vosk foreground service. It restarts
+            // itself, so there is nothing to relaunch here. The old
+            // SpeechRecognizer wake-word start was dead code and is removed.
+            Unit
         }
-    }
-
-    private fun maybeStartWakeWordListening() {
-        if (!voiceEnabled || !wakeWordEnabled || !isAppInForeground || !hasMicPermission) return
-        if (_uiState.value.isVisible) return
-        if (_uiState.value.mode == VoiceMode.COMMAND || _uiState.value.mode == VoiceMode.MANUAL) return
-
-        _uiState.update {
-            VoiceUiState(mode = VoiceMode.WAKE_WORD, phase = VoicePhase.IDLE)
-        }
-        consecutiveErrors = 0
-        voiceCommandManager.startListening(RecognitionMode.WAKE_WORD)
     }
 
     override fun onCleared() {

@@ -29,6 +29,7 @@ import com.auramusic.app.db.entities.SongEntity
 import com.auramusic.app.extensions.collectLatest
 import com.auramusic.app.extensions.isInternetConnected
 import com.auramusic.app.extensions.isSyncEnabled
+import com.auramusic.app.extensions.isSyncEnabledOrFalse
 import com.auramusic.app.models.toMediaMetadata
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -232,7 +233,7 @@ class SyncUtils @Inject constructor(
                 return@launch
             }
 
-            if (!context.isSyncEnabled() || !context.isInternetConnected()) {
+            if (!context.isSyncEnabledOrFalse() || !context.isInternetConnected()) {
                 return@launch
             }
 

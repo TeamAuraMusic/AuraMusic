@@ -20,6 +20,7 @@ import com.auramusic.app.constants.AlarmMinuteKey
 import com.auramusic.app.constants.AlarmRepeatDailyKey
 import com.auramusic.app.utils.dataStore
 import com.auramusic.app.utils.get
+import com.auramusic.app.utils.getOrDefault
 import kotlinx.coroutines.runBlocking
 import timber.log.Timber
 import java.util.Calendar
@@ -101,6 +102,18 @@ object AlarmScheduler {
         schedule(context, computeNextTrigger(hour, minute))
     }
 
+    suspend fun rescheduleFromSettingsSuspend(context: Context) {
+        val ds = context.dataStore
+        val enabled = ds.getOrDefault(AlarmEnabledKey, false)
+        if (!enabled) {
+            cancel(context)
+            return
+        }
+        val hour = ds.getOrDefault(AlarmHourKey, 7)
+        val minute = ds.getOrDefault(AlarmMinuteKey, 0)
+        schedule(context, computeNextTrigger(hour, minute))
+    }
+
     /** Called by [AlarmReceiver] after the alarm fires – re-arm if daily. */
     fun rescheduleNextDayIfNeeded(context: Context) {
         val ds = context.dataStore
@@ -116,6 +129,21 @@ object AlarmScheduler {
             runBlocking {
                 ds.edit { it[AlarmEnabledKey] = false }
             }
+        }
+    }
+
+    suspend fun rescheduleNextDayIfNeededSuspend(context: Context) {
+        val ds = context.dataStore
+        val repeats = ds.getOrDefault(AlarmRepeatDailyKey, false)
+        val enabled = ds.getOrDefault(AlarmEnabledKey, false)
+        if (!enabled) return
+        if (repeats) {
+            val hour = ds.getOrDefault(AlarmHourKey, 7)
+            val minute = ds.getOrDefault(AlarmMinuteKey, 0)
+            schedule(context, computeNextTrigger(hour, minute))
+        } else {
+            // One-shot: disable.
+            ds.edit { it[AlarmEnabledKey] = false }
         }
     }
 

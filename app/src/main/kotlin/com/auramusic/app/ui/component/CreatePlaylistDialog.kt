@@ -32,7 +32,7 @@ import com.auramusic.app.LocalDatabase
 import com.auramusic.app.R
 import com.auramusic.app.constants.InnerTubeCookieKey
 import com.auramusic.app.db.entities.PlaylistEntity
-import com.auramusic.app.extensions.isSyncEnabled
+import com.auramusic.app.extensions.isSyncEnabledOrFalse
 import com.auramusic.app.utils.rememberPreference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -102,21 +102,27 @@ fun CreatePlaylistDialog(
                         Switch(
                             checked = syncedPlaylist,
                             onCheckedChange = {
-                                val isYtmSyncEnabled = context.isSyncEnabled()
-                                if (!isSignedIn && !syncedPlaylist) {
-                                    Toast.makeText(
-                                        context,
-                                        context.getString(R.string.not_logged_in_youtube),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                } else if (!isYtmSyncEnabled) {
-                                    Toast.makeText(
-                                        context,
-                                        context.getString(R.string.sync_disabled),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                } else {
-                                    syncedPlaylist = !syncedPlaylist
+                                // The sign-in and sync check reads settings from disk,
+                                // so it runs off the main thread instead of blocking it.
+                                coroutineScope.launch(Dispatchers.IO) {
+                                    val isYtmSyncEnabled = context.isSyncEnabledOrFalse()
+                                    launch(Dispatchers.Main) {
+                                        if (!isSignedIn && !syncedPlaylist) {
+                                            Toast.makeText(
+                                                context,
+                                                context.getString(R.string.not_logged_in_youtube),
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        } else if (!isYtmSyncEnabled) {
+                                            Toast.makeText(
+                                                context,
+                                                context.getString(R.string.sync_disabled),
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        } else {
+                                            syncedPlaylist = !syncedPlaylist
+                                        }
+                                    }
                                 }
                             }
                         )

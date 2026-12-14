@@ -214,6 +214,7 @@ import com.auramusic.app.utils.decodeAudiobookIds
 import com.auramusic.app.utils.decodeAudiobookPositions
 import com.auramusic.app.utils.encodeAudiobookPositions
 import com.auramusic.app.utils.get
+import com.auramusic.app.utils.getOrDefault
 import com.auramusic.app.utils.reportException
 import com.auramusic.app.widget.AuraMusicWidgetManager
 import com.auramusic.app.widget.MusicWidgetReceiver
@@ -1411,12 +1412,13 @@ class MusicService :
         val silenceProcessor = SilenceDetectorAudioProcessor { handleLongSilenceDetected() }
         val normalizationProcessor = NormalizationGainAudioProcessor()
         
-        // Set initial state
-        runBlocking {
-            val skipSilence = dataStore.get(SkipSilenceKey, false)
-            val instantSkip = dataStore.get(SkipSilenceInstantKey, false)
+        // Set initial state on a background thread. Reading settings here must
+        // not block the service start on the main thread.
+        scope.launch(Dispatchers.IO) {
+            val skipSilence = dataStore.getOrDefault(SkipSilenceKey, false)
+            val instantSkip = dataStore.getOrDefault(SkipSilenceInstantKey, false)
             silenceProcessor.instantModeEnabled = skipSilence && instantSkip
-            dynamicRangeCompressionProcessor.enabled = dataStore.get(LateNightModeKey, false)
+            dynamicRangeCompressionProcessor.enabled = dataStore.getOrDefault(LateNightModeKey, false)
 
             equalizerService.disableVocalSuppression()
         }

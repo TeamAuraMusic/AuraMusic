@@ -192,6 +192,7 @@ import com.auramusic.app.utils.SyncUtils
 import com.auramusic.app.utils.Updater
 import com.auramusic.app.utils.dataStore
 import com.auramusic.app.utils.get
+import com.auramusic.app.utils.getOrNull
 import com.auramusic.app.utils.rememberEnumPreference
 import com.auramusic.app.utils.rememberPreference
 import com.auramusic.app.utils.reportException
@@ -521,12 +522,8 @@ class MainActivity : ComponentActivity() {
                             onLatestVersionNameChange(normalizedVersion)
                             
                             // Check if app was just updated for changelog
-                            var lastSeenVersion: String? = null
-                            var changelogShownForVersion: String? = null
-                            runBlocking {
-                                lastSeenVersion = dataStore.data.map { it[LastSeenVersionKey] }.first()
-                                changelogShownForVersion = dataStore.data.map { it[ChangelogShownForVersionKey] }.first()
-                            }
+                            val lastSeenVersion = dataStore.getOrNull(LastSeenVersionKey)
+                            val changelogShownForVersion = dataStore.getOrNull(ChangelogShownForVersionKey)
                             val currentVersion = BuildConfig.VERSION_NAME
                             val isAppUpdated = lastSeenVersion != currentVersion
                             
@@ -563,10 +560,8 @@ class MainActivity : ComponentActivity() {
                             }
                             
                             // Update last seen version
-                            runBlocking {
-                                dataStore.edit { 
-                                    it[LastSeenVersionKey] = currentVersion
-                                }
+                            dataStore.edit {
+                                it[LastSeenVersionKey] = currentVersion
                             }
                         }
                     }

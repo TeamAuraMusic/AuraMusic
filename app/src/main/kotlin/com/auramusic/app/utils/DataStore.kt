@@ -40,6 +40,17 @@ fun <T> DataStore<Preferences>.get(
         data.first()[key] ?: defaultValue
     }
 
+// Suspend versions for callers that already run in a coroutine. The blocking
+// helpers above run a nested event loop and can freeze the calling thread when
+// they are used from the main thread or from inside another coroutine.
+suspend fun <T> DataStore<Preferences>.getOrNull(key: Preferences.Key<T>): T? =
+    data.first()[key]
+
+suspend fun <T> DataStore<Preferences>.getOrDefault(
+    key: Preferences.Key<T>,
+    defaultValue: T,
+): T = data.first()[key] ?: defaultValue
+
 fun <T> preference(
     context: Context,
     key: Preferences.Key<T>,

@@ -24,14 +24,12 @@ import androidx.core.content.ContextCompat
 import com.auramusic.app.MainActivity
 import com.auramusic.app.R
 import com.auramusic.app.playback.MusicService
-import com.auramusic.app.constants.AlarmEnabledKey
 import com.auramusic.app.constants.AlarmHourKey
 import com.auramusic.app.constants.AlarmMinuteKey
 import com.auramusic.app.constants.AlarmSnoozeMinutesKey
 import com.auramusic.app.constants.AlarmVolumeKey
 import com.auramusic.app.utils.dataStore
 import com.auramusic.app.utils.get
-import androidx.datastore.preferences.core.edit
 import kotlinx.coroutines.runBlocking
 import timber.log.Timber
 
@@ -39,7 +37,21 @@ class AlarmReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
-            AlarmScheduler.ACTION_FIRE -> handleFire(context)
+            AlarmScheduler.ACTION_FIRE -> {
+                // Settings reads and writes run on a background thread. goAsync()
+                // keeps the receiver alive until that work is done, so the alarm
+                // still fires on time without blocking the main thread.
+                val pendingResult = goAsync()
+                Thread {
+                    try {
+                        runBlocking { handleFire(context) }
+                    } catch (e: Exception) {
+                        Timber.e(e, "Alarm handling failed")
+                    } finally {
+                        pendingResult.finish()
+                    }
+                }.start()
+            }
             AlarmScheduler.ACTION_SNOOZE -> {
                 val minutes = intent.getIntExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, 5)
                 cancelNotification(context)
@@ -58,24 +70,16 @@ class AlarmReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun handleFire(context: Context) {
+    private suspend fun handleFire(context: Context) {
         ensureChannel(context)
         applyAlarmVolume(context)
         showAlarmNotification(context)
         startAlarmPlayback(context)
-        AlarmScheduler.rescheduleNextDayIfNeeded(context)
+        AlarmScheduler.rescheduleNextDayIfNeededSuspend(context)
 
-        // Disable the one-shot flag immediately so a force-stop doesn't
-        // leave a stale "armed" alarm in the UI.
-        if (!isRepeating(context)) {
-            runBlocking {
-                context.dataStore.edit { it[AlarmEnabledKey] = false }
-            }
-        }
+        // A one-shot alarm is disabled by rescheduleNextDayIfNeededSuspend()
+        // above, so a force-stop cannot leave a stale "armed" alarm in the UI.
     }
-
-    private fun isRepeating(context: Context): Boolean =
-        context.dataStore.get(com.auramusic.app.constants.AlarmRepeatDailyKey, false)
 
     /**
      * Start the music service in the foreground so the user-selected alarm

@@ -148,7 +148,9 @@ object DiscordRpcManager {
                     message,
                     if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT,
                 ).show()
-            } catch (_: Exception) { }
+            } catch (e: Exception) {
+                Timber.w(e, "Failed to show toast")
+            }
         }
     }
 

@@ -51,7 +51,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import okhttp3.Credentials
 import timber.log.Timber
@@ -107,6 +106,12 @@ class App : Application(), SingletonImageLoader.Factory {
         // download on a plane is a download that cannot be had.
         applicationScope.launch {
             com.auramusic.app.video.VideoDownloadStore.load(this@App)
+        }
+
+        applicationScope.launch {
+            imageCacheSizeMb = dataStore.data
+                .map { it[MaxImageCacheSizeKey] ?: 512 }
+                .first()
         }
 
         // تهيئة إعدادات التطبيق عند الإقلاع
@@ -291,12 +296,14 @@ class App : Application(), SingletonImageLoader.Factory {
         }
     }
 
+    // Read once at startup on a background thread. newImageLoader() is called by
+    // Coil on the main thread, so it must not block waiting for settings.
+    @Volatile private var imageCacheSizeMb: Int = 512
+
     override fun newImageLoader(context: PlatformContext): ImageLoader {
         val isTv = packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
         val defaultCacheSize = if (isTv) 64 else 512 // Smaller default for TV to prevent storage accumulation
-        val cacheSize = runBlocking {
-            dataStore.data.map { it[MaxImageCacheSizeKey] ?: defaultCacheSize }.first()
-        }
+        val cacheSize = imageCacheSizeMb.takeIf { it > 0 } ?: defaultCacheSize
         return ImageLoader.Builder(this).apply {
             crossfade(true)
             allowHardware(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
