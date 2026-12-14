@@ -22,6 +22,12 @@ class VoiceFeedbackManager @Inject constructor(
 ) {
     private var tts: TextToSpeech? = null
     private var isInitialized = false
+    private var isInitializing = false
+    // Token of the utterance now speaking. A late callback or the 8-second
+    // fallback from an older utterance must not restore the volume or fire
+    // the completion callback while a newer utterance is speaking.
+    private var activeUtteranceId: String? = null
+    private var pendingOnComplete: (() -> Unit)? = null
     private var isSpeaking = false
     private var originalMusicVolume = 0
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
@@ -42,7 +48,8 @@ class VoiceFeedbackManager @Inject constructor(
     }
 
     fun initialize() {
-        if (isInitialized) return
+        if (isInitialized || isInitializing) return
+        isInitializing = true
         
         tts = TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) {
@@ -63,6 +70,7 @@ class VoiceFeedbackManager @Inject constructor(
                     ?: availableVoices.firstOrNull()
                 
                 currentVoice?.let { tts?.voice = it }
+                    ?: tts?.setLanguage(Locale.US)
 
                 // Route TTS output to a separate stream so it is not
                 // affected by STREAM_MUSIC ducking/muting
@@ -86,14 +94,18 @@ class VoiceFeedbackManager @Inject constructor(
             } else {
                 android.util.Log.e("VoiceFeedbackManager", "TTS initialization failed: $status")
             }
+            isInitializing = false
         }
     }
 
     fun shutdown() {
+        activeUtteranceId = null
+        pendingOnComplete = null
         tts?.stop()
         tts?.shutdown()
         tts = null
         isInitialized = false
+        isInitializing = false
     }
 
     fun speak(text: String, onComplete: (() -> Unit)? = null) {
@@ -108,12 +120,15 @@ class VoiceFeedbackManager @Inject constructor(
 
         scope.launch {
             try {
-                // Lower music volume during speech
-                lowerMusicVolume()
+                // Lower music volume during speech, but only once: ducking again
+                // while already ducked would save the lowered level as the original.
+                if (!isSpeaking) lowerMusicVolume()
                 
                 isSpeaking = true
                 
                 val utteranceId = UUID.randomUUID().toString()
+                activeUtteranceId = utteranceId
+                pendingOnComplete = onComplete
                 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                     // Set listener BEFORE speaking to avoid race condition where onDone fires
@@ -125,19 +140,40 @@ class VoiceFeedbackManager @Inject constructor(
                         
                         override fun onDone(utteranceId: String?) {
                             mainHandler.post {
+                                if (activeUtteranceId != utteranceId) return@post
+                                activeUtteranceId = null
+                                val cb = pendingOnComplete
+                                pendingOnComplete = null
                                 restoreMusicVolume()
                                 isSpeaking = false
-                                onComplete?.invoke()
+                                cb?.invoke()
                             }
                         }
                         
                         @Deprecated("Deprecated in Android API")
                         override fun onError(utteranceId: String?) {
                             mainHandler.post {
+                                if (activeUtteranceId != utteranceId) return@post
+                                activeUtteranceId = null
+                                val cb = pendingOnComplete
+                                pendingOnComplete = null
                                 android.util.Log.e("VoiceFeedbackManager", "TTS utterance error")
                                 restoreMusicVolume()
                                 isSpeaking = false
-                                onComplete?.invoke()
+                                cb?.invoke()
+                            }
+                        }
+
+                        override fun onError(utteranceId: String?, errorCode: Int) {
+                            mainHandler.post {
+                                if (activeUtteranceId != utteranceId) return@post
+                                activeUtteranceId = null
+                                val cb = pendingOnComplete
+                                pendingOnComplete = null
+                                android.util.Log.e("VoiceFeedbackManager", "TTS utterance error code=$errorCode")
+                                restoreMusicVolume()
+                                isSpeaking = false
+                                cb?.invoke()
                             }
                         }
                     })
@@ -147,10 +183,13 @@ class VoiceFeedbackManager @Inject constructor(
                     // Fallback restore after 8 seconds in case listener fails
                     launch {
                         delay(8000)
-                        if (isSpeaking) {
+                        if (isSpeaking && activeUtteranceId == utteranceId) {
+                            activeUtteranceId = null
+                            val cb = pendingOnComplete
+                            pendingOnComplete = null
                             restoreMusicVolume()
                             isSpeaking = false
-                            onComplete?.invoke()
+                            cb?.invoke()
                         }
                     }
                 } else {
@@ -159,21 +198,33 @@ class VoiceFeedbackManager @Inject constructor(
                     // For older APIs, restore after a delay
                     launch {
                         delay(3000)
-                        restoreMusicVolume()
-                        isSpeaking = false
-                        onComplete?.invoke()
+                        if (activeUtteranceId == utteranceId) {
+                            activeUtteranceId = null
+                            val cb = pendingOnComplete
+                            pendingOnComplete = null
+                            restoreMusicVolume()
+                            isSpeaking = false
+                            cb?.invoke()
+                        }
                     }
                 }
             } catch (e: Exception) {
                 android.util.Log.e("VoiceFeedbackManager", "Speech error", e)
+                activeUtteranceId = null
+                val cb = pendingOnComplete
+                pendingOnComplete = null
                 isSpeaking = false
                 restoreMusicVolume()
-                onComplete?.invoke()
+                cb?.invoke()
             }
         }
     }
 
     fun stop() {
+        // Deliberately drops the pending completion callback: callers use it to
+        // start listening after a greeting, and a dismissed session must not do that.
+        activeUtteranceId = null
+        pendingOnComplete = null
         tts?.stop()
         isSpeaking = false
         restoreMusicVolume()

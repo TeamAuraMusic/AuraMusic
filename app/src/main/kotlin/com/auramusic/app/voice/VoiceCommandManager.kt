@@ -47,6 +47,12 @@ class VoiceCommandManager @Inject constructor(
 
     private var currentMode: RecognitionMode = RecognitionMode.WAKE_WORD
 
+    // Incremented on every start/stop. A start delayed by 150ms checks this first,
+    // so a start cancelled by stop/dismiss inside that window never listens.
+    @Volatile private var listenGeneration = 0
+    // Exact music volume saved when we mute the stream for the mic beep (-1 = not muted by us).
+    @Volatile private var savedMusicVolume = -1
+
     fun isAvailable(): Boolean = SpeechRecognizer.isRecognitionAvailable(context)
 
     /**
@@ -65,6 +71,7 @@ fun startListening(mode: RecognitionMode) {
         }
 
         currentMode = mode
+        val generation = ++listenGeneration
         
         // Destroy previous recognizer first, then delay before creating a new one
         // to prevent recognizer busy errors from rapid restarts (avoid Thread.sleep on main thread)
@@ -75,6 +82,7 @@ fun startListening(mode: RecognitionMode) {
             } catch (_: Exception) {}
         }
         mainHandler.postDelayed({
+            if (generation != listenGeneration) return@postDelayed
             try {
                 // Disable system sound effects (like Google mic click sounds)
                 disableSystemSoundEffects()
@@ -120,13 +128,14 @@ fun startListening(mode: RecognitionMode) {
             val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
             // Mute only STREAM_MUSIC to suppress the SpeechRecognizer mic-access beep
             // without affecting notification sounds (STREAM_NOTIFICATION / STREAM_RING)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                audioManager.adjustStreamVolume(
-                    AudioManager.STREAM_MUSIC,
-                    AudioManager.ADJUST_MUTE,
-                    0
-                )
+            if (savedMusicVolume < 0) {
+                savedMusicVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
             }
+            audioManager.adjustStreamVolume(
+                AudioManager.STREAM_MUSIC,
+                AudioManager.ADJUST_MUTE,
+                0
+            )
         } catch (e: Exception) {
             // Silently ignore; if it fails we'll just have sound effects
         }
@@ -135,12 +144,10 @@ fun startListening(mode: RecognitionMode) {
     fun enableSystemSoundEffects() {
         try {
             val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                audioManager.adjustStreamVolume(
-                    AudioManager.STREAM_MUSIC,
-                    AudioManager.ADJUST_UNMUTE,
-                    0
-                )
+            val saved = savedMusicVolume
+            if (saved >= 0) {
+                savedMusicVolume = -1
+                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, saved, 0)
             }
         } catch (e: Exception) {
             // Silently ignore
@@ -148,6 +155,7 @@ fun startListening(mode: RecognitionMode) {
     }
 
     fun stopListening() {
+        listenGeneration++
         mainHandler.post {
             try {
                 speechRecognizer?.stopListening()
@@ -160,6 +168,7 @@ fun startListening(mode: RecognitionMode) {
     }
 
     fun destroy() {
+        listenGeneration++
         mainHandler.post {
             try {
                 speechRecognizer?.destroy()

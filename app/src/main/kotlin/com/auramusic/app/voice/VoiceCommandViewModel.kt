@@ -116,6 +116,7 @@ import javax.inject.Inject
                 // Delay to allow TTS audio to fully release the mic before SpeechRecognizer starts
                 viewModelScope.launch {
                     delay(350)
+                    if (!greetingStillActive()) return@launch
                     _uiState.update { it.copy(phase = VoicePhase.LISTENING, feedbackText = "") }
                     voiceCommandManager.startListening(RecognitionMode.COMMAND)
                 }
@@ -124,6 +125,7 @@ import javax.inject.Inject
             // Show greeting briefly even without TTS
             viewModelScope.launch {
                 delay(1200)
+                if (!greetingStillActive()) return@launch
                 _uiState.update { it.copy(phase = VoicePhase.LISTENING, feedbackText = "") }
                 voiceCommandManager.startListening(RecognitionMode.COMMAND)
             }
@@ -161,7 +163,20 @@ import javax.inject.Inject
         restartJob?.cancel()
         restartJob = null
         voiceCommandManager.stopListening()
+        // Stop any speech too, or the greeting/feedback keeps talking after
+        // dismiss and the mic can hear the phone itself. stop() also drops
+        // the pending completion callback, so a dismissed greeting cannot
+        // start listening afterwards.
+        voiceFeedbackManager.stop()
         isSessionActive = false
+    }
+
+    // True while the overlay is still up and waiting for a command. Every
+    // "greeting finished, start listening" callback checks this, so nothing
+    // starts the recognizer after the user dismissed the overlay.
+    private fun greetingStillActive(): Boolean {
+        val state = _uiState.value
+        return state.isVisible && state.phase == VoicePhase.GREETING
     }
 
     private fun observePreferences() {
@@ -270,6 +285,7 @@ import javax.inject.Inject
                             } else {
                                 // Show greeting briefly even without TTS
                                 delay(1200)
+                                if (!greetingStillActive()) return@launch
                                 _uiState.update { it.copy(phase = VoicePhase.LISTENING, feedbackText = "") }
                                 voiceCommandManager.startListening(RecognitionMode.COMMAND)
                             }
@@ -308,6 +324,7 @@ import javax.inject.Inject
                 voiceFeedbackManager.speak(greetingText) {
                     viewModelScope.launch {
                         delay(350)
+                        if (!greetingStillActive()) return@launch
                         _uiState.update { it.copy(phase = VoicePhase.LISTENING, feedbackText = "") }
                         voiceCommandManager.startListening(RecognitionMode.COMMAND)
                     }
@@ -394,9 +411,10 @@ import javax.inject.Inject
                     it.copy(phase = VoicePhase.ERROR, errorMessage = errorMsg)
                 }
                 if (voiceFeedbackManager.isEnabled()) {
-                    voiceFeedbackManager.speak(errorMsg)
+                    voiceFeedbackManager.speak(errorMsg) { scheduleOverlayDismiss() }
+                } else {
+                    scheduleOverlayDismiss()
                 }
-                scheduleOverlayDismiss()
             }
         } else {
             val errorMsg = event.message
@@ -404,9 +422,10 @@ import javax.inject.Inject
                 it.copy(phase = VoicePhase.ERROR, errorMessage = errorMsg)
             }
             if (voiceFeedbackManager.isEnabled()) {
-                voiceFeedbackManager.speak(errorMsg)
+                voiceFeedbackManager.speak(errorMsg) { scheduleOverlayDismiss() }
+            } else {
+                scheduleOverlayDismiss()
             }
-            scheduleOverlayDismiss()
         }
     }
 
@@ -414,6 +433,10 @@ import javax.inject.Inject
         viewModelScope.launch {
             val command = VoiceCommandParser.parseCommand(text, customWakeWord)
             when (command) {
+                is VoiceCommand.Cancel -> {
+                    dismissOverlay()
+                }
+
                 is VoiceCommand.WakeWordDetected -> {
                     val greetingText = "Hello! How can I help you today?"
                     _uiState.update {
@@ -428,12 +451,14 @@ import javax.inject.Inject
                         voiceFeedbackManager.speak(greetingText) {
                             viewModelScope.launch {
                                 delay(350)
+                                if (!greetingStillActive()) return@launch
                                 _uiState.update { it.copy(phase = VoicePhase.LISTENING, feedbackText = "") }
                                 voiceCommandManager.startListening(RecognitionMode.COMMAND)
                             }
                         }
                     } else {
                         delay(1200)
+                        if (!greetingStillActive()) return@launch
                         _uiState.update { it.copy(phase = VoicePhase.LISTENING, feedbackText = "") }
                         voiceCommandManager.startListening(RecognitionMode.COMMAND)
                     }
@@ -448,9 +473,10 @@ import javax.inject.Inject
                         )
                     }
                     if (voiceFeedbackManager.isEnabled()) {
-                        voiceFeedbackManager.speak(feedback)
+                        voiceFeedbackManager.speak(feedback) { scheduleOverlayDismiss() }
+                    } else {
+                        scheduleOverlayDismiss()
                     }
-                    scheduleOverlayDismiss()
                 }
 
                 else -> {
@@ -466,11 +492,13 @@ import javax.inject.Inject
                             feedbackText = feedback,
                         )
                     }
-                    // Speak feedback result
+                    // Speak feedback result, and dismiss only after the speech ends
+                    // so a long answer (a song title, a download count) is not cut off.
                     if (voiceFeedbackManager.isEnabled()) {
-                        voiceFeedbackManager.speak(feedback)
+                        voiceFeedbackManager.speak(feedback) { scheduleOverlayDismiss() }
+                    } else {
+                        scheduleOverlayDismiss()
                     }
-                    scheduleOverlayDismiss()
                 }
             }
         }

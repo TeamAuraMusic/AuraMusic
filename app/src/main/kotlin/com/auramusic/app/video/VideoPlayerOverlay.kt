@@ -1441,6 +1441,7 @@ private fun PlayerBottomControls(
             positionMs = posMs,
             durationMs = durMs,
             chapters = uiState.chapters,
+            sponsorSegments = VideoPlaybackManager.sponsorSeekBarSegments.collectAsStateWithLifecycle().value,
             onSeek = { VideoPlaybackManager.seekTo(it) },
             modifier = Modifier
                 .fillMaxWidth()
@@ -1461,6 +1462,7 @@ private fun SlimSeekBar(
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
     chapters: List<com.auramusic.innertube.VideoChapters.Chapter> = emptyList(),
+    sponsorSegments: List<com.auramusic.app.sponsorblock.SeekBarSegment> = emptyList(),
 ) {
     var scrub by remember { mutableFloatStateOf(-1f) }
     val trackWidthPx = remember { mutableIntStateOf(0) }
@@ -1543,6 +1545,27 @@ private fun SlimSeekBar(
                 .clip(CircleShape)
                 .background(Color.White.copy(alpha = 0.28f))
         )
+        // SponsorBlock skip segments, tinted on the track itself: they sit over the
+        // unplayed line and under the played fill, so a part already watched keeps the
+        // fill color and the way ahead shows what will be skipped and in what color.
+        // Tiny segments get a minimum width so they stay visible, like on the desktop bar.
+        sponsorSegments.forEach { segment ->
+            val startFraction = segment.startProgress.coerceIn(0f, 1f)
+            var endFraction = segment.endProgress.coerceIn(0f, 1f)
+            if (endFraction - startFraction < 0.004f) {
+                endFraction = (startFraction + 0.004f).coerceAtMost(1f)
+            }
+            val segmentColor = Color(segment.color)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .graphicsLayer { translationX = trackWidthPx.intValue * startFraction }
+                    .fillMaxWidth((endFraction - startFraction).coerceAtLeast(0f))
+                    .height(trackHeight)
+                    .clip(CircleShape)
+                    .background(segmentColor),
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth(progress)

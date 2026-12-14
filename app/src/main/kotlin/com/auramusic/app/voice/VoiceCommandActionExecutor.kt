@@ -45,7 +45,7 @@ object VoiceCommandActionExecutor {
                 if (firstSong != null) {
                     val metadata = firstSong.toMediaMetadata()
                     conn.playQueue(YouTubeQueue.radio(metadata))
-                    "Playing ${firstSong.title}"
+                    "Playing ${firstSong.title} by ${firstSong.artists.firstOrNull()?.name ?: "unknown artist"}"
                 } else {
                     "No results found for \"${command.query}\""
                 }
@@ -57,6 +57,8 @@ object VoiceCommandActionExecutor {
             is VoiceCommand.OpenLibrary -> { onNavigate("library"); "Opening library" }
             is VoiceCommand.OpenSearch -> { onNavigate("search"); "Opening search" }
             is VoiceCommand.OpenSettings -> { onNavigate("settings"); "Opening settings" }
+            is VoiceCommand.OpenVideos -> { onNavigate("videos"); "Opening videos" }
+            is VoiceCommand.OpenDownloads -> { onNavigate("auto_playlist/downloaded"); "Opening downloads" }
             
             // Playback commands
             else -> {
@@ -120,13 +122,15 @@ object VoiceCommandActionExecutor {
             is VoiceCommand.SeekForward -> {
                 val newPos = (player.currentPosition + command.milliseconds).coerceAtMost(player.duration)
                 player.seekTo(newPos)
-                "Skipped forward"
+                "Skipped forward ${command.milliseconds / 1000} seconds"
             }
             is VoiceCommand.SeekBackward -> {
                 val newPos = (player.currentPosition - command.milliseconds).coerceAtLeast(0)
                 player.seekTo(newPos)
-                "Skipped backward"
+                "Skipped backward ${command.milliseconds / 1000} seconds"
             }
+            is VoiceCommand.SeekToStart -> { player.seekTo(0); "Back to the start" }
+            is VoiceCommand.Cancel -> "Cancelled"
             is VoiceCommand.VolumeUp -> {
                 try {
                     val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -134,7 +138,8 @@ object VoiceCommandActionExecutor {
                 } catch (_: Exception) {
                     player.volume = (player.volume + 0.1f).coerceAtMost(1f)
                 }
-                "Volume up"
+                val pct = volumePercentOf(context)
+                "Volume up, $pct percent"
             }
             is VoiceCommand.VolumeDown -> {
                 try {
@@ -143,24 +148,44 @@ object VoiceCommandActionExecutor {
                 } catch (_: Exception) {
                     player.volume = (player.volume - 0.1f).coerceAtLeast(0f)
                 }
-                "Volume down"
+                val pct = volumePercentOf(context)
+                "Volume down, $pct percent"
+            }
+            is VoiceCommand.SetVolumePercent -> {
+                val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                val target = (max * command.percent.coerceIn(0, 100) / 100f).toInt().coerceIn(0, max)
+                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+                "Volume ${command.percent.coerceIn(0, 100)} percent"
             }
             is VoiceCommand.Mute -> { conn.setMuted(true); "Muted" }
             is VoiceCommand.Unmute -> { conn.setMuted(false); "Unmuted" }
             is VoiceCommand.SpeedUp -> {
                 val newSpeed = (player.playbackParameters.speed * 1.25f).coerceAtMost(2.0f)
                 player.setPlaybackSpeed(newSpeed)
-                "Speed up"
+                "Speed ${"%.2f".format(newSpeed)}x"
             }
             is VoiceCommand.SlowDown -> {
                 val newSpeed = (player.playbackParameters.speed * 0.75f).coerceAtLeast(0.5f)
                 player.setPlaybackSpeed(newSpeed)
-                "Slow down"
+                "Speed ${"%.2f".format(newSpeed)}x"
             }
             is VoiceCommand.ResetSpeed -> { player.setPlaybackSpeed(1.0f); "Normal speed" }
-            is VoiceCommand.ToggleLike -> { conn.toggleLike(); "Toggled like" }
+            is VoiceCommand.ToggleLike -> {
+                val wasLiked = conn.mediaMetadata.value?.liked ?: false
+                conn.toggleLike()
+                if (wasLiked) "Removed from likes" else "Liked"
+            }
             is VoiceCommand.ClearQueue -> { player.clearMediaItems(); "Queue cleared" }
-            is VoiceCommand.AddToQueue -> "Added to queue"
+            is VoiceCommand.AddToQueue -> {
+                val item = player.currentMediaItem
+                if (item == null) {
+                    "Nothing is playing"
+                } else {
+                    conn.addToQueue(item)
+                    "Added to queue"
+                }
+            }
             
             // Settings
             is VoiceCommand.SetDarkMode -> {
@@ -198,9 +223,9 @@ object VoiceCommandActionExecutor {
                 context.dataStore.edit { it[key] = !current }
                 "Lyrics toggled"
             }
-            is VoiceCommand.EnableVideo -> { conn.toggleVideoMode(); "Video on" }
-            is VoiceCommand.DisableVideo -> { conn.toggleVideoMode(); "Video off" }
-            is VoiceCommand.ToggleVideo -> { conn.toggleVideoMode(); "Video toggled" }
+            is VoiceCommand.EnableVideo -> { conn.enableVideoMode(true); if (conn.videoModeEnabled.value) "Video on" else "Video on requested" }
+            is VoiceCommand.DisableVideo -> { conn.enableVideoMode(false); if (!conn.videoModeEnabled.value) "Video off" else "Video off requested" }
+            is VoiceCommand.ToggleVideo -> { conn.toggleVideoMode(); if (conn.videoModeEnabled.value) "Video on" else "Video off" }
 
             // Download commands
             is VoiceCommand.DownloadCurrentSong -> {
@@ -313,5 +338,13 @@ object VoiceCommandActionExecutor {
 
             else -> "Done"
         }
+    }
+
+    private fun volumePercentOf(context: Context): Int {
+        return try {
+            val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+            (am.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / max).coerceIn(0, 100)
+        } catch (_: Exception) { 0 }
     }
 }

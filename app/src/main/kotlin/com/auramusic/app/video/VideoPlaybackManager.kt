@@ -269,6 +269,14 @@ object VideoPlaybackManager {
     private val _positionState = MutableStateFlow(0L to 0L)
     val positionState: StateFlow<Pair<Long, Long>> = _positionState.asStateFlow()
 
+    // The bar's segment marks, published apart from the full UI state so a segment
+    // arriving late does not recompose the whole overlay. The overlay collects it on
+    // its own.
+    private val _sponsorSeekBarSegments =
+        MutableStateFlow<List<com.auramusic.app.sponsorblock.SeekBarSegment>>(emptyList())
+    val sponsorSeekBarSegments: StateFlow<List<com.auramusic.app.sponsorblock.SeekBarSegment>> =
+        _sponsorSeekBarSegments.asStateFlow()
+
     /**
      * Whether the video overlay is on screen at all.
      *
@@ -919,6 +927,8 @@ object VideoPlaybackManager {
         // moment another one is chosen, so that is when it goes.
         stopOutgoingVideo()
         handOverFromMusic(context)
+        // The bar's segment marks belong to the last video; clear them with it.
+        _sponsorSeekBarSegments.value = emptyList()
         if (exo == null) {
             // Which used to be ignored, leaving state that said playing with nothing
             // behind it and every control on it quietly doing nothing.
@@ -2593,6 +2603,7 @@ object VideoPlaybackManager {
         // Library's "Recently watched" history reflects exactly where it stopped.
         recordCurrentToHistory()
         sponsorBlockManager?.reset()
+        _sponsorSeekBarSegments.value = emptyList()
         // Hand the orientation back before the player goes away, otherwise a
         // fullscreen video leaves the Activity locked in landscape.
         if (_uiState.value.isFullScreen) applyOrientation(false)
@@ -2848,6 +2859,15 @@ object VideoPlaybackManager {
                     }
                     // SponsorBlock: auto-skip segments during video playback
                     if (dur > 0) {
+                        // The bar treats its marks as a fraction of duration, so the
+                        // duration used must be a real one, not the often still-unknown
+                        // value from when the load started. Re-publish as it is known.
+                        sponsorBlockManager?.updateDuration(dur.toLong())
+                        sponsorBlockManager?.seekBarSegments?.value?.let { segments ->
+                            if (segments != _sponsorSeekBarSegments.value) {
+                                _sponsorSeekBarSegments.value = segments
+                            }
+                        }
                         val skipTo =
                             sponsorBlockManager?.findSkipTarget(pos, exo.playbackParameters.speed)
                         if (skipTo != null && skipTo > pos) {

@@ -44,6 +44,27 @@ object VoiceCommandParser {
         return defaultWakeWords.any { lowerText.contains(it) }
     }
 
+    // Number words speech recognition often returns instead of digits.
+    private val numberWords = mapOf(
+        "zero" to 0, "ten" to 10, "twenty" to 20, "thirty" to 30, "forty" to 40,
+        "fifty" to 50, "sixty" to 60, "seventy" to 70, "eighty" to 80, "ninety" to 90,
+        "hundred" to 100, "full" to 100, "max" to 100, "maximum" to 100, "half" to 50,
+    )
+
+    /**
+     * A volume said as a level, e.g. "set volume to 40", "volume 40 percent",
+     * "turn the volume to fifty", "volume full". Returns null when the phrase is
+     * not a level command, so the plain up/down phrases still apply afterwards.
+     */
+    private fun volumePercent(commandText: String): Int? {
+        if (!commandText.contains("volume")) return null
+        val digits = Regex("(\\d{1,3})").find(commandText)?.groupValues?.get(1)?.toIntOrNull()
+        val percent = digits ?: numberWords.entries
+            .firstOrNull { (word, _) -> Regex("\\b$word\\b").containsMatchIn(commandText) }
+            ?.value ?: return null
+        return percent.coerceIn(0, 100)
+    }
+
     fun parseCommand(text: String, wakeWord: String = "aura"): VoiceCommand {
         val lowerText = text.lowercase().trim()
         
@@ -87,26 +108,39 @@ object VoiceCommandParser {
         // Seek backward
         val backwardMatch = Regex("go back|rewind|back ([0-9]+) (second|seconds|minute|minutes)|previous ([0-9]+) (second|seconds|minute|minutes)").find(commandText)
         if (backwardMatch != null) {
-            val num = backwardMatch.groupValues[2].ifEmpty { backwardMatch.groupValues[3] }.toIntOrNull() ?: 10
-            val unit = if (backwardMatch.groupValues[3].contains("minute")) 60 else 1
+            val num = backwardMatch.groupValues[1].ifEmpty { backwardMatch.groupValues[3] }.toIntOrNull() ?: 10
+            val unit = if (backwardMatch.groupValues[2].contains("minute") || backwardMatch.groupValues[4].contains("minute")) 60 else 1
             return VoiceCommand.SeekBackward(num * unit * 1000L)
         }
 
+        // Order matters: "toggle play" also contains "play", "stop playing" contains
+        // "play", and "unmute" contains "mute". The specific phrases must win, so they
+        // are checked before the loose single-word ones below.
+
+        val volumeLevel = volumePercent(commandText)
+
         // Playback commands
         return when {
+            commandText.contains("toggle") && commandText.contains("play") -> {
+                VoiceCommand.TogglePlayPause
+            }
+            commandText.contains("cancel") || commandText.contains("never mind") || commandText.contains("stop listening") -> {
+                VoiceCommand.Cancel
+            }
+
+            // Pause commands (checked before Play: "stop playing" must pause)
+            commandText.contains("pause") || commandText == "stop" || commandText.contains("stop playing") || commandText.contains("stop music") || commandText.contains("stop the music") -> {
+                VoiceCommand.Pause
+            }
+
             // Play commands
             commandText.contains("play") || commandText.contains("start") || commandText.contains("resume") -> {
                 VoiceCommand.Play
             }
             
-            // Pause commands
-            commandText.contains("pause") || commandText.contains("stop") -> {
-                VoiceCommand.Pause
-            }
-            
-            // Toggle play/pause
-            commandText.contains("toggle") && commandText.contains("play") -> {
-                VoiceCommand.TogglePlayPause
+            // Restart the current song from the beginning
+            commandText.contains("restart song") || commandText.contains("restart this song") || commandText.contains("replay") || commandText.contains("go to the start") || commandText.contains("back to the start") -> {
+                VoiceCommand.SeekToStart
             }
             
             // Next commands
@@ -144,18 +178,24 @@ object VoiceCommandParser {
                 VoiceCommand.Repeat
             }
             
-            // Volume commands
+            // Volume to an exact level: "set volume to 50", "volume 50 percent",
+            // "volume to fifty" (number words included). Checked before the loose
+            // up/down phrases below.
+            volumeLevel != null -> {
+                VoiceCommand.SetVolumePercent(volumeLevel)
+            }
             commandText.contains("volume up") || commandText.contains("louder") || commandText.contains("increase volume") || commandText.contains("volume higher") -> {
                 VoiceCommand.VolumeUp
             }
             commandText.contains("volume down") || commandText.contains("quieter") || commandText.contains("decrease volume") || commandText.contains("volume lower") -> {
                 VoiceCommand.VolumeDown
             }
-            commandText.contains("mute") || commandText.contains("silent") -> {
-                VoiceCommand.Mute
-            }
+            // Unmute must be checked before Mute: "unmute" contains "mute"
             commandText.contains("unmute") -> {
                 VoiceCommand.Unmute
+            }
+            commandText.contains("mute") || commandText.contains("silent") -> {
+                VoiceCommand.Mute
             }
             
             // Speed commands
@@ -254,6 +294,12 @@ object VoiceCommandParser {
             commandText.contains("go settings") || commandText.contains("open settings") -> {
                 VoiceCommand.OpenSettings
             }
+            commandText.contains("open videos") || commandText.contains("go videos") || commandText.contains("show videos") -> {
+                VoiceCommand.OpenVideos
+            }
+            commandText.contains("open downloads") || commandText.contains("go downloads") || commandText.contains("show downloads") || commandText.contains("downloaded videos") || commandText.contains("downloaded songs") -> {
+                VoiceCommand.OpenDownloads
+            }
             
             // Unknown command
             else -> VoiceCommand.Unknown(text)
@@ -266,6 +312,8 @@ sealed class VoiceCommand {
     data object Play : VoiceCommand()
     data object Pause : VoiceCommand()
     data object TogglePlayPause : VoiceCommand()
+    data object Cancel : VoiceCommand()
+    data object SeekToStart : VoiceCommand()
     data object Next : VoiceCommand()
     data object Previous : VoiceCommand()
     data object Shuffle : VoiceCommand()
@@ -283,6 +331,7 @@ sealed class VoiceCommand {
     // Volume
     data object VolumeUp : VoiceCommand()
     data object VolumeDown : VoiceCommand()
+    data class SetVolumePercent(val percent: Int) : VoiceCommand()
     data object Mute : VoiceCommand()
     data object Unmute : VoiceCommand()
     
@@ -325,6 +374,8 @@ sealed class VoiceCommand {
     data object OpenLibrary : VoiceCommand()
     data object OpenSearch : VoiceCommand()
     data object OpenSettings : VoiceCommand()
+    data object OpenVideos : VoiceCommand()
+    data object OpenDownloads : VoiceCommand()
     
     // Wake word
     data object WakeWordDetected : VoiceCommand()
