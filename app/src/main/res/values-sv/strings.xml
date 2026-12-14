@@ -1171,4 +1171,7 @@
     <string name="wrapped_yearly_intro_subtitle">Ditt hela år i musik</string>
     <string name="wrapped_christmas_thank_you">God jul och tack för att du lyssnar</string>
     <string name="wrapped_yearly_thank_you">Gott nytt år och tack för att du lyssnar</string>
+    <string name="video_seek_bar">Sökreglage, %1$s av %2$s</string>
+    <string name="wrapped_christmas_ready_title">Din ”Jul Wrapped” är klar!</string>
+    <string name="wrapped_yearly_ready_title">Din %s Wrapped är redo!</string>
 </resources>
