@@ -285,7 +285,7 @@ class MainActivity : ComponentActivity() {
                     // Connect Listen Together manager to player
                     listenTogetherManager.setPlayerConnection(playerConnection)
                     // The video side shares this player instead of owning one.
-                    VideoPlaybackManager.attachSharedPlayer(playerConnection!!)
+                    playerConnection?.let { conn -> VideoPlaybackManager.attachSharedPlayer(conn) }
                     // If a video was the last thing playing when the app closed, bring it
                     // back as the floating player instead of the last song.
                     VideoPlaybackManager.restoreLastPlayedVideo(this@MainActivity)
@@ -308,7 +308,7 @@ class MainActivity : ComponentActivity() {
                         try {
                             playerConnection = PlayerConnection(this@MainActivity, service, database, lifecycleScope)
                             listenTogetherManager.setPlayerConnection(playerConnection)
-                            VideoPlaybackManager.attachSharedPlayer(playerConnection!!)
+                            playerConnection?.let { conn -> VideoPlaybackManager.attachSharedPlayer(conn) }
                             VideoPlaybackManager.restoreLastPlayedVideo(this@MainActivity)
                         } catch (e2: Exception) {
                             Timber.tag("MainActivity").e(e2, "Failed to create PlayerConnection on retry")
@@ -819,8 +819,8 @@ class MainActivity : ComponentActivity() {
                 val shouldShowNavigationBar = remember(currentRoute, navigationItemRoutes) {
                     currentRoute == null ||
                         navigationItemRoutes.contains(currentRoute) ||
-                        currentRoute!!.startsWith("search/") ||
-                        currentRoute!!.startsWith("video_search/")
+                        currentRoute?.startsWith("search/") == true ||
+                        currentRoute?.startsWith("video_search/") == true
                 }
 
                 val windowSize = configuration.containerDpSize
@@ -912,13 +912,11 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(navBackStackEntry) {
                     if (inSearchScreen) {
                         val searchQuery = withContext(Dispatchers.IO) {
-                            if (navBackStackEntry?.arguments?.getString("query")!!.contains("%")) {
-                                navBackStackEntry?.arguments?.getString("query")!!
+                            val queryArg = navBackStackEntry?.arguments?.getString("query").orEmpty()
+                            if (queryArg.contains("%")) {
+                                queryArg
                             } else {
-                                URLDecoder.decode(
-                                    navBackStackEntry?.arguments?.getString("query")!!,
-                                    "UTF-8"
-                                )
+                                URLDecoder.decode(queryArg, "UTF-8")
                             }
                         }
                         onQueryChange(
@@ -1015,7 +1013,7 @@ class MainActivity : ComponentActivity() {
 
                 LaunchedEffect(Unit) {
                     if (pendingIntent != null) {
-                        handleDeepLinkIntent(pendingIntent!!, navController)
+                        handleDeepLinkIntent(checkNotNull(pendingIntent), navController)
                         pendingIntent = null
                     } else {
                         handleDeepLinkIntent(intent, navController)

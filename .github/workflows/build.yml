@@ -97,6 +97,36 @@ jobs:
           path: release-artifact/${{ matrix.asset }}
           if-no-files-found: error
 
+  checks:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: 'temurin'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+
+      - name: Create local.properties
+        run: |
+          printf "sdk.dir=%s\n" "$ANDROID_HOME" > local.properties
+
+      - name: Run unit tests
+        run: ./gradlew :app:testFossTvUniversalDebugUnitTest :auravideo:testDebugUnitTest --no-daemon --no-configuration-cache
+
+      - name: Run lint
+        run: ./gradlew :app:lintFossMobileUniversalDebug --no-daemon --no-configuration-cache
+
   desktop:
     runs-on: windows-latest
     permissions:

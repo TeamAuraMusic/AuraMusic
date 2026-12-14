@@ -937,7 +937,7 @@ class MusicService :
         val controllerFuture = MediaController.Builder(this, sessionToken).buildAsync()
         controllerFuture.addListener({ controllerFuture.get() }, MoreExecutors.directExecutor())
 
-        connectivityManager = getSystemService()!!
+        connectivityManager = checkNotNull(getSystemService(ConnectivityManager::class.java)) { "ConnectivityManager unavailable" }
         connectivityObserver = NetworkConnectivityObserver(this)
         
         val screenStateFilter = IntentFilter().apply {
@@ -1906,8 +1906,9 @@ class MusicService :
         }
         // Reset original queue size when starting a new queue
         originalQueueSize = 0
-        if (queue.preloadItem != null) {
-            player.setMediaItem(queue.preloadItem!!.toMediaItem())
+        val preloadItem = queue.preloadItem
+        if (preloadItem != null) {
+            player.setMediaItem(preloadItem.toMediaItem())
             player.prepare()
             player.playWhenReady = playWhenReady
         }
@@ -1924,8 +1925,9 @@ class MusicService :
                 queueTitle = initialStatus.title
             }
             if (initialStatus.items.isEmpty()) return@launch
-            if (queue.preloadItem != null) {
-                val preloadId = queue.preloadItem!!.id
+            val preloadItem = queue.preloadItem
+            if (preloadItem != null) {
+                val preloadId = preloadItem.id
                 val preloadIndex = initialStatus.items.indexOfFirst {
                     it.mediaId == preloadId || it.metadata?.id == preloadId
                 }
@@ -2571,7 +2573,7 @@ class MusicService :
                     Timber.tag(TAG).d("No YouTube loudness for $mediaId - measuring it from the audio")
                     processor.useMeasuredLoudness(mediaId, processor.currentGainDb, minGainDb, maxGainDb)
                 } else {
-                    val gainDb = (-loudness.toFloat()).coerceIn(minGainDb, maxGainDb)
+                    val gainDb = NormalizationGainAudioProcessor.serverGainDb(loudness, minGainDb, maxGainDb) ?: 0f
                     processor.setGainDb(gainDb, mediaId)
                     Timber.tag(TAG).d("Normalization gain for $mediaId: $gainDb dB")
                 }

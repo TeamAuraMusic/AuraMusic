@@ -245,9 +245,10 @@ val MIGRATION_1_2 =
             val playlistSongMaps = mutableListOf<PlaylistSongMap>()
             db.query("SELECT * FROM playlist_song".toSQLiteQuery()).use { cursor ->
                 while (cursor.moveToNext()) {
+                    val playlistId = playlistMap[cursor.getInt(1)] ?: continue
                     playlistSongMaps.add(
                         PlaylistSongMap(
-                            playlistId = playlistMap[cursor.getInt(1)]!!,
+                            playlistId = playlistId,
                             songId = cursor.getString(2),
                             position = cursor.getInt(3),
                         ),
@@ -258,8 +259,9 @@ val MIGRATION_1_2 =
             val playlistSongCount = mutableMapOf<String, Int>()
             playlistSongMaps.map { map ->
                 if (map.playlistId !in playlistSongCount) playlistSongCount[map.playlistId] = 0
-                map.copy(position = playlistSongCount[map.playlistId]!!).also {
-                    playlistSongCount[map.playlistId] = playlistSongCount[map.playlistId]!! + 1
+                val count = playlistSongCount[map.playlistId] ?: 0
+                map.copy(position = count).also {
+                    playlistSongCount[map.playlistId] = count + 1
                 }
             }
             val songs = mutableListOf<OldSongEntity>()
@@ -279,10 +281,11 @@ val MIGRATION_1_2 =
                                 .atZone(ZoneOffset.UTC).toLocalDateTime(),
                         ),
                     )
+                    val artistId = artistMap[cursor.getInt(2)] ?: continue
                     songArtistMaps.add(
                         SongArtistMap(
                             songId = songId,
-                            artistId = artistMap[cursor.getInt(2)]!!,
+                            artistId = artistId,
                             position = 0,
                         ),
                     )

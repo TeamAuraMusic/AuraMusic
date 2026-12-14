@@ -138,8 +138,8 @@ class VocalSuppressionAudioProcessor : BaseAudioProcessor() {
         inputBuffer.order(ByteOrder.LITTLE_ENDIAN)
         output.order(ByteOrder.LITTLE_ENDIAN)
 
-        val lpB = lpBass!!
-        val lpP = lpPresence!!
+        val lpB = lpBass ?: return
+        val lpP = lpPresence ?: return
         val strength = suppressionStrength
 
         // Side make-up gain. ~+2.6 dB. Equal-power compensation when mid is

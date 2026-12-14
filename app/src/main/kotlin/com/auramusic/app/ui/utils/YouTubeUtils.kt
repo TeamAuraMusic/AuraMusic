@@ -15,8 +15,8 @@ fun String.resize(
     val isYtimg = this.contains("i.ytimg.com")
 
     if (isGoogleCdn) {
-        val w = width ?: height!!
-        val h = height ?: width!!
+        val w = width ?: height ?: return this
+        val h = height ?: width ?: return this
 
         // Replace existing wNNN-hNNN segments anywhere in the URL/path
         if (this.contains(Regex("w\\d+-h\\d+"))) {
@@ -36,16 +36,26 @@ fun String.resize(
     }
 
     if (isYtimg) {
-        val target = width ?: height!!
+        val target = width ?: height ?: return this
+        // Pick the best file name the URL already has before replacing. Replacing in
+        // order turned "hqdefault" into "hqhqdefault" on the way to maxres.
         return when {
-            target > 480 -> this
-                .replace("hqdefault.jpg", "maxresdefault.jpg")
-                .replace("mqdefault.jpg", "maxresdefault.jpg")
-                .replace("sddefault.jpg", "maxresdefault.jpg")
-                .replace("default.jpg", "maxresdefault.jpg")
-            target > 320 -> this
-                .replace("mqdefault.jpg", "hqdefault.jpg")
-                .replace("default.jpg", "hqdefault.jpg")
+            target > 480 -> when {
+                this.contains("maxresdefault.jpg") -> this
+                this.contains("hqdefault.jpg") -> this.replace("hqdefault.jpg", "maxresdefault.jpg")
+                this.contains("sddefault.jpg") -> this.replace("sddefault.jpg", "maxresdefault.jpg")
+                this.contains("mqdefault.jpg") -> this.replace("mqdefault.jpg", "maxresdefault.jpg")
+                this.contains("default.jpg") -> this.replace("default.jpg", "maxresdefault.jpg")
+                else -> this
+            }
+            target > 320 -> when {
+                this.contains("maxresdefault.jpg") -> this
+                this.contains("hqdefault.jpg") -> this
+                this.contains("mqdefault.jpg") -> this.replace("mqdefault.jpg", "hqdefault.jpg")
+                this.contains("sddefault.jpg") -> this
+                this.contains("default.jpg") -> this.replace("default.jpg", "hqdefault.jpg")
+                else -> this
+            }
             else -> this
         }
     }

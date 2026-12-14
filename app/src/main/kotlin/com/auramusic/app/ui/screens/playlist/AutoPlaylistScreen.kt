@@ -757,16 +757,14 @@ fun AutoPlaylistScreen(
         val text = query.text.trim()
         if (text.isEmpty()) videoDownloads
         else videoDownloads.filter { entry ->
-            entry.title.contains(text, ignoreCase = true) ||
-                entry.channelName.contains(text, ignoreCase = true)
+            VideoDownloadStore.matchesDownloadSearch(entry.title, entry.channelName, text)
         }
     }
     val filteredPendingVideoDownloads = remember(pendingVideoDownloads, query) {
         val text = query.text.trim()
         if (text.isEmpty()) pendingVideoDownloads
         else pendingVideoDownloads.filter { pending ->
-            pending.title.contains(text, ignoreCase = true) ||
-                pending.channelName.contains(text, ignoreCase = true)
+            VideoDownloadStore.matchesDownloadSearch(pending.title, pending.channelName, text)
         }
     }
     val playDownloadedVideo: (VideoDownloadStore.Entry) -> Unit = { download ->

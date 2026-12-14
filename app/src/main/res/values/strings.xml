@@ -229,6 +229,8 @@
     <string name="reset">Reset</string>
     <string name="play">Play</string>
     <string name="pause">Pause</string>
+    <string name="video_seek_bar">Seek bar, %1$s of %2$s</string>
+    <string name="video_player_fullscreen">Fullscreen</string>
     <string name="cancel">Cancel</string>
     <string name="close">Close</string>
     <string name="show">Show</string>

@@ -324,7 +324,7 @@ private fun LockScreenPlayer(
         LaunchedEffect(Unit) { delay(1500); if (connection.mediaMetadata.value == null) onDismiss() }
         return
     }
-    val song = metadata!!
+    val song = checkNotNull(metadata)
     val accent by animateColorAsState(rememberArtworkAccent(song.thumbnailUrl), tween(600), label = "accent")
 
     // Always On Display: after a short idle on the compact view, dim to a burn-in safe clock.

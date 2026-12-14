@@ -154,15 +154,15 @@ class BottomSheetState(
     val collapsedBound: Dp,
 ) : DraggableState by draggableState {
     val dismissedBound: Dp
-        get() = animatable.lowerBound!!
+        get() = animatable.lowerBound ?: 0.dp
 
     val expandedBound: Dp
-        get() = animatable.upperBound!!
+        get() = animatable.upperBound ?: collapsedBound
 
     val value by animatable.asState()
 
     val isDismissed by derivedStateOf {
-        value == animatable.lowerBound!!
+        value == animatable.lowerBound
     }
 
     val isCollapsed by derivedStateOf {
@@ -174,7 +174,9 @@ class BottomSheetState(
     }
 
     val progress by derivedStateOf {
-        1f - (animatable.upperBound!! - animatable.value) / (animatable.upperBound!! - collapsedBound)
+        val upper = animatable.upperBound ?: collapsedBound
+        val range = upper - collapsedBound
+        if (range == 0.dp) 0f else 1f - (upper - animatable.value) / range
     }
 
     fun collapse(animationSpec: AnimationSpec<Dp>) {
@@ -187,7 +189,7 @@ class BottomSheetState(
     fun expand(animationSpec: AnimationSpec<Dp>) {
         onAnchorChanged(expandedAnchor)
         coroutineScope.launch {
-            animatable.animateTo(animatable.upperBound!!, animationSpec)
+            animatable.upperBound?.let { bound -> animatable.animateTo(bound, animationSpec) }
         }
     }
 
@@ -210,13 +212,13 @@ class BottomSheetState(
     fun dismiss() {
         onAnchorChanged(dismissedAnchor)
         coroutineScope.launch {
-            animatable.animateTo(animatable.lowerBound!!)
+            animatable.lowerBound?.let { bound -> animatable.animateTo(bound) }
         }
     }
     
     suspend fun dismissAndWait() {
         onAnchorChanged(dismissedAnchor)
-        animatable.animateTo(animatable.lowerBound!!)
+        animatable.lowerBound?.let { bound -> animatable.animateTo(bound) }
     }
 
     fun snapTo(value: Dp) {

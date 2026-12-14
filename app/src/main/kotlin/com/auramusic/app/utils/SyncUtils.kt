@@ -942,7 +942,8 @@ class SyncUtils @Inject constructor(
 
             autoSyncPlaylists.forEach { playlist ->
                 try {
-                    executeSyncPlaylist(playlist.playlist.browseId!!, playlist.playlist.id)
+                    val browseId = playlist.playlist.browseId ?: return@forEach
+                    executeSyncPlaylist(browseId, playlist.playlist.id)
                     delay(DB_OPERATION_DELAY_MS)
                 } catch (e: Exception) {
                     Timber.e(e, "Failed to sync playlist ${playlist.playlist.name}")

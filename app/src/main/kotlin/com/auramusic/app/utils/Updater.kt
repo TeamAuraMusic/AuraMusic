@@ -149,8 +149,9 @@ object Updater {
         withContext(Dispatchers.IO) {
             runCatching {
                 // Return cached if available and not forcing refresh
-                if (cachedReleaseInfo != null && !forceRefresh) {
-                    return@runCatching cachedReleaseInfo!!
+                val cached = cachedReleaseInfo
+                if (cached != null && !forceRefresh) {
+                    return@runCatching cached
                 }
                 
                 // First try the /releases/latest endpoint
@@ -323,12 +324,13 @@ object Updater {
                 val shouldFetch = forceRefresh || 
                     (System.currentTimeMillis() - lastCheckTime) > CHECK_INTERVAL_MILLIS
                 
-                if (!shouldFetch && cachedReleaseInfo != null) {
+                val cached = cachedReleaseInfo
+                if (!shouldFetch && cached != null) {
                     val hasUpdate = isUpdateAvailable(
                         BuildConfig.VERSION_NAME,
-                        cachedReleaseInfo!!.versionName
+                        cached.versionName
                     )
-                    return@runCatching cachedReleaseInfo!! to hasUpdate
+                    return@runCatching cached to hasUpdate
                 }
                 
                 val result = getLatestRelease(forceRefresh = true)

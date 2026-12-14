@@ -46,7 +46,13 @@ data class SeekBarSegment(
     val endProgress: Float,
     val color: Int,
     val category: String,
-)
+) {
+    companion object {
+        /** Fraction of the bar reached at [positionMs], clamped to the bar ends. Zero until the duration is known. */
+        fun progressOf(positionMs: Long, durationMs: Long): Float =
+            if (durationMs <= 0L) 0f else (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
+    }
+}
 
 object SponsorBlockColors {
     val SPONSOR = Color.parseColor("#00D400")       // green
@@ -132,8 +138,8 @@ object SponsorBlockApi {
         if (durationMs <= 0) return emptyList()
         return segments.map { seg ->
             SeekBarSegment(
-                startProgress = (seg.startMs.toFloat() / durationMs).coerceIn(0f, 1f),
-                endProgress = (seg.endMs.toFloat() / durationMs).coerceIn(0f, 1f),
+                startProgress = SeekBarSegment.progressOf(seg.startMs, durationMs),
+                endProgress = SeekBarSegment.progressOf(seg.endMs, durationMs),
                 color = SponsorBlockColors.colorForCategory(seg.category),
                 category = seg.category,
             )

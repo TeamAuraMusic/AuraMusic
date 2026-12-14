@@ -225,7 +225,7 @@ fun TopPlaylistScreen(
                 TextButton(
                     onClick = {
                         showRemoveDownloadDialog = false
-                        songs!!.forEach { song ->
+                        songs.orEmpty().forEach { song ->
                             DownloadService.sendRemoveDownload(
                                 context,
                                 ExoDownloadService::class.java,
@@ -251,7 +251,7 @@ fun TopPlaylistScreen(
             contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
         ) {
             if (songs != null) {
-                if (songs!!.isEmpty()) {
+                if (songs.isNullOrEmpty()) {
                     item(key = "empty_placeholder") {
                         EmptyPlaceholder(
                             icon = R.drawable.music_note,
@@ -263,7 +263,7 @@ fun TopPlaylistScreen(
                         item(key = "playlist_header") {
                             TopPlaylistHeader(
                                 name = name,
-                                songs = songs!!,
+                                songs = songs.orEmpty(),
                                 likeLength = likeLength,
                                 downloadState = downloadState,
                                 onShowRemoveDownloadDialog = { showRemoveDownloadDialog = true },
@@ -357,8 +357,8 @@ fun TopPlaylistScreen(
                                             playerConnection.playQueue(
                                                 ListQueue(
                                                     title = name,
-                                                    items = songs!!.map { it.toMediaItem() },
-                                                    startIndex = songs!!.indexOfFirst { it.id == song.id }
+                                                    items = songs.orEmpty().map { it.toMediaItem() },
+                                                    startIndex = songs.orEmpty().indexOfFirst { it.id == song.id }
                                                 ),
                                             )
                                         }

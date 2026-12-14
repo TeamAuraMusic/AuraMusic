@@ -129,6 +129,10 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.navigation.NavHostController
@@ -234,8 +238,9 @@ fun VideoPlayerOverlay(
     // awake or swallow the back gesture once music has taken over.
     DisposableEffect(activity, state.hiddenByMusic) {
         val keepScreenOn = activity != null && !state.hiddenByMusic
-        if (keepScreenOn) {
-            activity!!.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val act = activity
+        if (keepScreenOn && act != null) {
+            act.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         } else {
             activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
@@ -1145,17 +1150,20 @@ private fun OverlayIconButton(
     borderColor: Color = Color.White.copy(alpha = 0.10f),
     tint: Color = Color.White,
 ) {
+    val label = contentDescription
     Surface(
         onClick = onClick,
         shape = CircleShape,
         color = containerColor,
         border = BorderStroke(1.dp, borderColor),
-        modifier = modifier.size(size),
+        modifier = modifier.size(size).then(
+            if (label != null) Modifier.semantics(mergeDescendants = true) { this.contentDescription = label } else Modifier
+        ),
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 painter = painterResource(icon),
-                contentDescription = contentDescription,
+                contentDescription = null,
                 modifier = Modifier.size(iconSize),
                 tint = tint,
             )
@@ -1316,6 +1324,7 @@ private fun PlayerCenterControls(
             animationSpec = tween(120),
             label = "playPressScale",
         )
+        val playPauseLabel = stringResource(if (uiState.isPlaying) R.string.pause else R.string.play)
         Surface(
             onClick = { VideoPlaybackManager.togglePlayPause() },
             shape = CircleShape,
@@ -1327,7 +1336,8 @@ private fun PlayerCenterControls(
                 .graphicsLayer {
                     scaleX = playScale
                     scaleY = playScale
-                },
+                }
+                .semantics(mergeDescendants = true) { this.contentDescription = playPauseLabel },
         ) {
             Box(contentAlignment = Alignment.Center) {
                 if (uiState.isBuffering) {
@@ -1344,9 +1354,7 @@ private fun PlayerCenterControls(
                     ) { playing ->
                         Icon(
                             painter = painterResource(if (playing) R.drawable.pause else R.drawable.play),
-                            contentDescription = stringResource(
-                                if (playing) R.string.pause else R.string.play
-                            ),
+                            contentDescription = null,
                             modifier = Modifier.size(38.dp),
                             tint = Color.White
                         )
@@ -1441,7 +1449,7 @@ private fun PlayerBottomControls(
             // Fullscreen toggle
             OverlayIconButton(
                 icon = if (uiState.isFullScreen) R.drawable.fullscreen_exit else R.drawable.fullscreen,
-                contentDescription = stringResource(R.string.close),
+                contentDescription = stringResource(R.string.video_player_fullscreen),
                 onClick = { VideoPlaybackManager.toggleFullScreen() },
                 iconSize = 24.dp,
                 containerColor = Color.Transparent,
@@ -1459,389 +1467,6 @@ private fun PlayerBottomControls(
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp)
         )
-    }
-}
-
-/**
- * Slim progress bar: a thin track with a small thumb that can be
- * tapped or dragged to seek. While it is being dragged the track thickens and the
- * thumb grows a halo, so the control under the finger is plainly the one moving.
- */
-@Composable
-private fun SlimSeekBar(
-    positionMs: () -> Long,
-    durationMs: () -> Long,
-    onSeek: (Long) -> Unit,
-    modifier: Modifier = Modifier,
-    chapters: List<com.auramusic.innertube.VideoChapters.Chapter> = emptyList(),
-    sponsorSegments: List<com.auramusic.app.sponsorblock.SeekBarSegment> = emptyList(),
-) {
-    var scrub by remember { mutableFloatStateOf(-1f) }
-    val trackWidthPx = remember { mutableIntStateOf(0) }
-    // Sized off the composition: the track width only changes on rotation or resize, and the
-    // thumb reads it in the draw phase rather than recomposing on every progress tick.
-    // Rounded to whole seconds so a second-long position tick does not invalidate this bar on
-    // every publish. At a visible thumb size the sub-second movement is not perceptible, and
-    // the thumb still tracks smoothly because scrubbing overrides with a continuous value.
-    val positionSeconds = remember { derivedStateOf { positionMs() / 1000L } }.value
-    val durationSeconds = remember { derivedStateOf { (durationMs() / 1000L).toFloat().coerceAtLeast(1f) } }.value
-    // Scrub, seek and preview positions are all milliseconds.
-    val durationMsF = durationSeconds * 1000f
-    val effective = if (scrub >= 0f) scrub else positionSeconds * 1000f
-    val progress = (effective / durationMsF).coerceIn(0f, 1f)
-
-    val scrubbing = scrub >= 0f
-    val trackHeight by animateDpAsState(
-        targetValue = if (scrubbing) 6.dp else 4.dp,
-        animationSpec = tween(150),
-        label = "seekTrackHeight",
-    )
-    val thumbSize by animateDpAsState(
-        targetValue = if (scrubbing) 18.dp else 12.dp,
-        animationSpec = tween(150),
-        label = "seekThumbSize",
-    )
-    val haloSize by animateDpAsState(
-        targetValue = if (scrubbing) 28.dp else 12.dp,
-        animationSpec = tween(150),
-        label = "seekHaloSize",
-    )
-    val haloAlpha by animateFloatAsState(
-        targetValue = if (scrubbing) 0.3f else 0f,
-        animationSpec = tween(150),
-        label = "seekHaloAlpha",
-    )
-    val activeColor = MaterialTheme.colorScheme.primary
-
-    // While scrubbing, what is under the finger: the chapter being moved into, and a
-    // thumbnail of that moment when this video has a storyboard.
-    var previewAt by remember { mutableStateOf(-1L) }
-
-    Box(
-        modifier = modifier
-            .height(28.dp)
-            .onSizeChanged { trackWidthPx.intValue = it.width }
-            .pointerInput(durationSeconds) {
-                detectDragGestures(
-                    onDragStart = { offset ->
-                        scrub = (offset.x / size.width * durationMsF).coerceIn(0f, durationMsF)
-                    },
-                    onDrag = { change, _ ->
-                        scrub = (change.position.x / size.width * durationMsF).coerceIn(0f, durationMsF)
-                        previewAt = scrub.toLong()
-                        change.consume()
-                    },
-                    onDragEnd = {
-                        scrub.takeIf { it >= 0f }?.let {
-                            onSeek(it.toLong())
-                            scrub = -1f
-                        }
-                        previewAt = -1L
-                    },
-                    onDragCancel = { scrub = -1f; previewAt = -1L },
-                )
-            }
-            .pointerInput(durationSeconds) {
-                detectTapGestures { offset ->
-                    onSeek((offset.x / size.width * durationMsF).coerceIn(0f, durationMsF).toLong())
-                }
-            }
-    ) {
-        // Unplayed track, a touch thinner than the played part so the progress reads as
-        // the stronger line.
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.Center)
-                .height(trackHeight - 1.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.28f))
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(progress)
-                .align(Alignment.CenterStart)
-                .height(trackHeight)
-                .clip(CircleShape)
-                .background(activeColor)
-        )
-        // SponsorBlock skip segments, drawn over the played fill as well as over the
-        // unplayed line, so a segment that has been watched or skipped keeps its own
-        // color instead of being covered by the fill. Tiny segments get a minimum
-        // width so they stay visible, like on the desktop bar.
-        sponsorSegments.forEach { segment ->
-            val startFraction = segment.startProgress.coerceIn(0f, 1f)
-            var endFraction = segment.endProgress.coerceIn(0f, 1f)
-            if (endFraction - startFraction < 0.004f) {
-                endFraction = (startFraction + 0.004f).coerceAtMost(1f)
-            }
-            val segmentColor = Color(segment.color)
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .graphicsLayer { translationX = trackWidthPx.intValue * startFraction }
-                    .fillMaxWidth((endFraction - startFraction).coerceAtLeast(0f))
-                    .height(trackHeight)
-                    .clip(CircleShape)
-                    .background(segmentColor),
-            )
-        }
-        // Chapter boundaries, so the shape of the video is visible before scrubbing it.
-        // Drawn as small gaps cut across the track.
-        chapters.forEach { chapter ->
-            if (chapter.startMs <= 0L || durationSeconds <= 0f) return@forEach
-            val fraction = (chapter.startMs / (durationSeconds * 1000f)).coerceIn(0f, 1f)
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .graphicsLayer { translationX = (trackWidthPx.intValue * fraction) - 1.dp.toPx() }
-                    .size(width = 2.dp, height = trackHeight + 2.dp)
-                    .background(Color.Black.copy(alpha = 0.7f)),
-            )
-        }
-        // Halo around the thumb, only while scrubbing.
-        if (haloAlpha > 0f) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .graphicsLayer {
-                        translationX = ((trackWidthPx.intValue - thumbSize.toPx()) * progress) -
-                            (haloSize - thumbSize).toPx() / 2f
-                    }
-                    .size(haloSize)
-                    .clip(CircleShape)
-                    .background(activeColor.copy(alpha = haloAlpha))
-            )
-        }
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                // Thumb-center tracks the fill edge; subtracting the thumb size
-                // keeps it fully on the track from 0% to 100% instead of being
-                // parked mid-bar (Center + progress offset was off by half the
-                // bar width) or sliding off either end.
-                //
-                // Translated in the layer rather than laid out with .offset(), and
-                // without the blur shadow: this moves on every progress tick, and
-                // re-measuring plus re-blurring a shadow at 2Hz for a 13dp dot is
-                // not a good trade.
-                .graphicsLayer { translationX = ((trackWidthPx.intValue - thumbSize.toPx()) * progress) }
-                .size(thumbSize)
-                .clip(CircleShape)
-                .background(Color.White)
-        )
-
-        // Preview bubble, riding above the bar and following the scrubbed position.
-        androidx.compose.animation.AnimatedVisibility(
-            visible = previewAt >= 0L,
-            enter = androidx.compose.animation.fadeIn(),
-            exit = androidx.compose.animation.fadeOut(),
-            // The bar is only 28dp tall; measure the bubble without that limit and let it
-            // rise above the track instead of being squashed inside it.
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .wrapContentHeight(align = Alignment.Bottom, unbounded = true),
-        ) {
-            val at = previewAt
-            val chapterTitle = com.auramusic.innertube.VideoChapters.chapterAt(chapters, at)?.title
-            val previewUrl = remember(at, durationSeconds) {
-                if (at < 0L || durationSeconds <= 0f) null
-                else com.auramusic.innertube.VideoChapters.storyboardUrl(
-                    spec = VideoPlaybackManager.uiState.value.storyboardSpec.orEmpty(),
-                    timeMs = at,
-                    durationMs = (durationSeconds * 1000f).toLong(),
-                )
-            }
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(bottom = 30.dp),
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = Color.Black.copy(alpha = 0.82f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                        modifier = Modifier.padding(4.dp),
-                    ) {
-                        if (previewUrl != null) {
-                            AsyncImage(
-                                model = previewUrl,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .width(160.dp)
-                                    .height(90.dp)
-                                    .clip(RoundedCornerShape(12.dp)),
-                            )
-                        }
-                        Text(
-                            text = formatTime(at),
-                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White,
-                        )
-                        chapterTitle?.let { title ->
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White.copy(alpha = 0.75f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 6.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SeekHintBadge(
-    hint: String,
-    isForward: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val transition = rememberInfiniteTransition(label = "seekHint")
-    val scale by transition.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.12f,
-        animationSpec = infiniteRepeatable(tween(300), RepeatMode.Reverse),
-        label = "seekScale"
-    )
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .padding(8.dp)
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(68.dp)
-                .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.45f))
-                .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape),
-        ) {
-            Icon(
-                painter = painterResource(if (isForward) R.drawable.fast_forward else R.drawable.replay),
-                contentDescription = null,
-                modifier = Modifier.size(36.dp),
-                tint = Color.White
-            )
-        }
-        Text(
-            text = hint,
-            color = Color.White,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier
-                .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(20.dp))
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-        )
-    }
-}
-
-@Composable
-private fun SeekPreviewBadge(
-    previewMs: Long,
-    positionMs: Long,
-    isForward: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier
-            .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(20.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(20.dp))
-            .padding(horizontal = 22.dp, vertical = 12.dp)
-    ) {
-        Text(
-            text = formatTime(previewMs),
-            color = Color.White,
-            style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
-            fontWeight = FontWeight.Bold,
-        )
-        val deltaSec = (previewMs - positionMs) / 1000L
-        if (deltaSec != 0L) {
-            Text(
-                text = (if (deltaSec > 0) "+" else "") + "${deltaSec}s",
-                color = if (isForward) Color(0xFF8BC34A) else Color(0xFFFF8A65),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-    }
-}
-
-/** How long the controls stay up after the last touch on the video. */
-private const val AUTO_HIDE_CONTROLS_MS = 3_000L
-
-private enum class DragMode { NONE, BRIGHTNESS, VOLUME, COLLAPSE }
-
-private data class AdjustPreview(
-    val mode: DragMode,
-    val fraction: Float,
-)
-
-@Composable
-private fun AdjustPreviewBadge(
-    mode: DragMode,
-    fraction: Float,
-    modifier: Modifier = Modifier,
-) {
-    val label = when (mode) {
-        DragMode.BRIGHTNESS -> stringResource(R.string.video_player_brightness)
-        else -> stringResource(R.string.video_player_volume)
-    }
-    val icon = when (mode) {
-        DragMode.BRIGHTNESS -> R.drawable.contrast
-        else -> R.drawable.volume_up
-    }
-    val level = fraction.coerceIn(0f, 1f)
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = modifier
-            .width(136.dp)
-            .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(20.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(20.dp))
-            .padding(horizontal = 18.dp, vertical = 14.dp)
-    ) {
-        Icon(
-            painter = painterResource(icon),
-            contentDescription = label,
-            modifier = Modifier.size(28.dp),
-            tint = Color.White,
-        )
-        Text(
-            text = "${(level * 100).toInt()}%",
-            color = Color.White,
-            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-            fontWeight = FontWeight.Bold,
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(4.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.25f))
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(level)
-                    .fillMaxHeight()
-                    .background(MaterialTheme.colorScheme.primary)
-            )
-        }
     }
 }
 
@@ -3961,18 +3586,6 @@ private fun AndroidVideoSurface(player: ExoPlayer, resizeModeOverride: Int) {
         },
         modifier = Modifier.fillMaxSize()
     )
-}
-
-private fun formatTime(ms: Long): String {
-    val totalSeconds = (ms / 1000).coerceAtLeast(0)
-    val hours = totalSeconds / 3600
-    val minutes = (totalSeconds % 3600) / 60
-    val seconds = totalSeconds % 60
-    return if (hours > 0) {
-        "%d:%02d:%02d".format(hours, minutes, seconds)
-    } else {
-        "$minutes:${seconds.toString().padStart(2, '0')}"
-    }
 }
 
 /**

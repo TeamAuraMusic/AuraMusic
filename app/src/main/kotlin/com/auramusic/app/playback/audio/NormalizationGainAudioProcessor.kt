@@ -76,6 +76,9 @@ class NormalizationGainAudioProcessor : BaseAudioProcessor() {
     /** The gain being applied right now, in dB. */
     val currentGainDb: Float get() = 20f * log10(currentGain)
 
+    /** The gain the processor is moving toward, in dB. */
+    val targetGainDb: Float get() = 20f * log10(targetGain)
+
     /** Fixed gain (0 = unchanged) for [trackId]. Safe to call from any thread. */
     fun setGainDb(gainDb: Float, trackId: String?) {
         this.trackId = trackId
@@ -209,17 +212,24 @@ class NormalizationGainAudioProcessor : BaseAudioProcessor() {
 
         val levelDb = (10.0 * log10(sumSquares / countedSamples)).toFloat()
         measuredLevelDb = levelDb
-        var gainDb = (TARGET_RMS_DB - levelDb).coerceIn(minGainDb, maxGainDb)
-        if (peak > 0f) {
-            // Do not boost into clipping: leave at most the headroom the loudest peak has left.
-            gainDb = minOf(gainDb, -20f * log10(peak))
-        }
+        val gainDb = measuredGainDb(levelDb, peak, minGainDb, maxGainDb)
         targetGain = 10f.pow(gainDb / 20f)
     }
 
     companion object {
         /** Level the measured tracks are brought to (average, dB below full scale). */
         const val TARGET_RMS_DB = -16f
+
+        /** Fixed gain from server loudness, or null when the server gave none. */
+        fun serverGainDb(loudnessDb: Double?, minGainDb: Float, maxGainDb: Float): Float? =
+            loudnessDb?.let { (-it.toFloat()).coerceIn(minGainDb, maxGainDb) }
+
+        /** Gain that brings the measured level to [TARGET_RMS_DB]. Never boosts peaks over full scale. */
+        fun measuredGainDb(levelDb: Float, peak: Float, minGainDb: Float, maxGainDb: Float): Float {
+            var gainDb = (TARGET_RMS_DB - levelDb).coerceIn(minGainDb, maxGainDb)
+            if (peak > 0f) gainDb = minOf(gainDb, -20f * log10(peak))
+            return gainDb
+        }
         private const val MIN_MEASURE_SECONDS = 8
         private const val FREEZE_MEASURE_SECONDS = 25
         private const val SILENCE_MEAN_SQUARE = 1e-5 // about -50 dBFS

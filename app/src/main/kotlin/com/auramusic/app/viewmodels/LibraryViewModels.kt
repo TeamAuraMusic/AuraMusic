@@ -350,7 +350,7 @@ constructor(
     database: MusicDatabase,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
-    private val artistId = savedStateHandle.get<String>("artistId")!!
+    private val artistId = savedStateHandle.get<String>("artistId") ?: ""
     val artist =
         database
             .artist(artistId)

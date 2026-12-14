@@ -520,6 +520,12 @@ class VideoDownloadStore @Inject constructor(
     )
 
     companion object {
+        /** True when a downloaded-video search matches the title or the channel name. Blank text matches all. */
+        fun matchesDownloadSearch(title: String, channelName: String, queryText: String): Boolean {
+            val text = queryText.trim()
+            if (text.isEmpty()) return true
+            return title.contains(text, ignoreCase = true) || channelName.contains(text, ignoreCase = true)
+        }
         /** Where video bytes live. Under the app's own files, as audio downloads are not. */
         const val DIR_NAME = "video_downloads"
 
