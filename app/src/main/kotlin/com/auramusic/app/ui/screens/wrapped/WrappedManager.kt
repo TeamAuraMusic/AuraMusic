@@ -43,6 +43,20 @@ class WrappedManager(
     private val databaseDao: DatabaseDao,
     private val context: Context
 ) {
+    // First timestamp (start of day) for the given date.
+    private fun startOfDay(date: java.time.LocalDate): Long =
+        Calendar.getInstance().apply {
+            set(date.year, date.monthValue - 1, date.dayOfMonth, 0, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+    // Last timestamp (end of day) for the given date.
+    private fun endOfDay(date: java.time.LocalDate): Long =
+        Calendar.getInstance().apply {
+            set(date.year, date.monthValue - 1, date.dayOfMonth, 23, 59, 59)
+            set(Calendar.MILLISECOND, 999)
+        }.timeInMillis
+
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
     private val _state = MutableStateFlow(WrappedState())
@@ -55,17 +69,10 @@ class WrappedManager(
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    // Use the same date range as prepare() - previous month
-                    val previousMonth = java.time.LocalDate.now().minusMonths(1)
-                    val year = previousMonth.year
-                    val month = previousMonth.monthValue - 1 // Calendar months are 0-based
-
-                    val fromTimestamp = Calendar.getInstance().apply {
-                        set(year, month, 1, 0, 0, 0)
-                    }.timeInMillis
-                    val toTimestamp = Calendar.getInstance().apply {
-                        set(year, month, getActualMaximum(Calendar.DAY_OF_MONTH), 23, 59, 59)
-                    }.timeInMillis
+                    // Use the same date range as prepare() for the current Wrapped kind
+                    val (rangeStart, rangeEnd) = WrappedConstants.rangeFor(_state.value.kind)
+                    val fromTimestamp = startOfDay(rangeStart)
+                    val toTimestamp = endOfDay(rangeEnd)
                     val allSongs = databaseDao.mostPlayedSongsStats(fromTimestamp, toTimeStamp = toTimestamp, limit = -1).first()
 
                     val playlistId = UUID.randomUUID().toString()
@@ -140,17 +147,10 @@ class WrappedManager(
 
             // Artist Part: Top artist's song with specific rule
             val topArtist = topArtists.firstOrNull()
-            // Use the same date range as prepare() - previous month
-            val previousMonth = java.time.LocalDate.now().minusMonths(1)
-            val year = previousMonth.year
-            val month = previousMonth.monthValue - 1 // Calendar months are 0-based
-
-            val fromTimestamp = Calendar.getInstance().apply {
-                set(year, month, 1, 0, 0, 0)
-            }.timeInMillis
-            val toTimestamp = Calendar.getInstance().apply {
-                set(year, month, getActualMaximum(Calendar.DAY_OF_MONTH), 23, 59, 59)
-            }.timeInMillis
+            // Use the same date range as prepare() for the current Wrapped kind
+            val (rangeStart, rangeEnd) = WrappedConstants.rangeFor(_state.value.kind)
+            val fromTimestamp = startOfDay(rangeStart)
+            val toTimestamp = endOfDay(rangeEnd)
 
             val artistSong = topArtist?.let { artist ->
                 val artistTopSongs = databaseDao.artistSongs(
@@ -206,18 +206,11 @@ class WrappedManager(
         if (_state.value.isDataReady) return
         Timber.tag("WrappedManager").d("Starting Wrapped data preparation")
 
-        // Get previous month for wrapped data
-        val previousMonth = java.time.LocalDate.now().minusMonths(1)
-        val year = previousMonth.year
-        val month = previousMonth.monthValue - 1 // Calendar months are 0-based
-
-        val fromTimestamp = Calendar.getInstance().apply {
-            set(year, month, 1, 0, 0, 0)
-        }.timeInMillis
-
-        val toTimestamp = Calendar.getInstance().apply {
-            set(year, month, getActualMaximum(Calendar.DAY_OF_MONTH), 23, 59, 59)
-        }.timeInMillis
+        // Date range for the current Wrapped kind
+        val kind = _state.value.kind
+        val (rangeStart, rangeEnd) = WrappedConstants.rangeFor(kind)
+        val fromTimestamp = startOfDay(rangeStart)
+        val toTimestamp = endOfDay(rangeEnd)
 
         withContext(Dispatchers.IO) {
             val accountInfoDeferred = async { YouTube.accountInfo().getOrNull() }
@@ -234,16 +227,10 @@ class WrappedManager(
             val mostReplayedSongIdDeferred = async { databaseDao.getMostReplayedSongInRange(fromTimestamp, toTimestamp).first() }
             val newArtistCountDeferred = async { databaseDao.getNewArtistCountInRange(fromTimestamp, toTimestamp).first() }
 
-            // Previous month for comparison
-            val prevMonth = java.time.LocalDate.now().minusMonths(2)
-            val prevYear = prevMonth.year
-            val prevCalMonth = prevMonth.monthValue - 1
-            val prevFromTimestamp = Calendar.getInstance().apply {
-                set(prevYear, prevCalMonth, 1, 0, 0, 0)
-            }.timeInMillis
-            val prevToTimestamp = Calendar.getInstance().apply {
-                set(prevYear, prevCalMonth, getActualMaximum(Calendar.DAY_OF_MONTH), 23, 59, 59)
-            }.timeInMillis
+            // Previous period for comparison
+            val (prevStart, prevEnd) = WrappedConstants.previousRangeFor(kind)
+            val prevFromTimestamp = startOfDay(prevStart)
+            val prevToTimestamp = endOfDay(prevEnd)
             val prevMonthMinutesDeferred = async {
                 (databaseDao.getTotalPlayTimeInRange(prevFromTimestamp, prevToTimestamp).first() ?: 0L) / 1000 / 60
             }
@@ -323,6 +310,8 @@ class WrappedManager(
             
             _state.update {
                 it.copy(
+                    kind = kind,
+                    label = WrappedConstants.labelFor(kind),
                     accountInfo = results[0] as AccountInfo?,
                     topSongs = topSongsResult,
                     topArtists = topArtistsResult,

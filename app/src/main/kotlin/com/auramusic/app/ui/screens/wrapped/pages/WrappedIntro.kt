@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.auramusic.app.R
+import com.auramusic.app.ui.screens.wrapped.WrappedKind
 import com.auramusic.app.ui.theme.bbhBartle
 import kotlinx.coroutines.delay
 
@@ -96,6 +97,9 @@ fun AutoResizingText(
 
 @Composable
 fun WrappedIntro(onNext: () -> Unit) {
+    val kind = WrappedConstants.kindFor()
+    val theme = WrappedConstants.themeFor(kind)
+    val label = WrappedConstants.labelFor(kind)
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         delay(INITIAL_DELAY.toLong())
@@ -105,8 +109,29 @@ fun WrappedIntro(onNext: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(theme.backgroundStart, theme.backgroundEnd)
+                )
+            )
     ) {
+        com.auramusic.app.ui.screens.wrapped.components.AnimatedBackground(
+            shapeTypes = when (kind) {
+                WrappedKind.CHRISTMAS -> listOf(
+                    com.auramusic.app.ui.screens.wrapped.components.ShapeType.Snow,
+                    com.auramusic.app.ui.screens.wrapped.components.ShapeType.Circle
+                )
+                WrappedKind.YEARLY -> listOf(
+                    com.auramusic.app.ui.screens.wrapped.components.ShapeType.Firework,
+                    com.auramusic.app.ui.screens.wrapped.components.ShapeType.Circle
+                )
+                WrappedKind.MONTHLY -> listOf(
+                    com.auramusic.app.ui.screens.wrapped.components.ShapeType.Circle,
+                    com.auramusic.app.ui.screens.wrapped.components.ShapeType.Line
+                )
+            },
+            color = theme.secondary
+        )
         val infiniteTransition = rememberInfiniteTransition(label = "WrappedIntro bg")
         val scale by infiniteTransition.animateFloat(
             initialValue = 1f,
@@ -139,7 +164,7 @@ fun WrappedIntro(onNext: () -> Unit) {
         ) {
             BoxWithConstraints {
                 AutoResizingText(
-                    text = stringResource(id = R.string.wrapped_year, WrappedConstants.displayMonthYear),
+                    text = stringResource(id = R.string.wrapped_year, label),
                     style = TextStyle.Default.copy(
                         fontFamily = bbhBartle,
                         fontSize = 800.sp, // Increased size
@@ -176,9 +201,32 @@ fun WrappedIntro(onNext: () -> Unit) {
                         letterSpacing = 2.sp,
                         fontSize = 50.sp
                     )
-                    AutoResizingText(text = stringResource(id = R.string.wrapped_intro_title), style = baseStyle.copy(color = Color.DarkGray), modifier = Modifier.offset(x = 2.dp, y = 2.dp))
-                    AutoResizingText(text = stringResource(id = R.string.wrapped_intro_title), style = baseStyle.copy(color = Color.Gray), modifier = Modifier.offset(x = 1.dp, y = 1.dp))
-                    AutoResizingText(text = stringResource(id = R.string.wrapped_intro_title), style = baseStyle.copy(color = Color.White))
+                    AutoResizingText(
+                        text = when (kind) {
+                            WrappedKind.CHRISTMAS -> stringResource(id = R.string.wrapped_christmas_intro_title)
+                            WrappedKind.YEARLY -> stringResource(id = R.string.wrapped_yearly_intro_title)
+                            WrappedKind.MONTHLY -> stringResource(id = R.string.wrapped_intro_title)
+                        },
+                        style = baseStyle.copy(color = Color.DarkGray),
+                        modifier = Modifier.offset(x = 2.dp, y = 2.dp)
+                    )
+                    AutoResizingText(
+                        text = when (kind) {
+                            WrappedKind.CHRISTMAS -> stringResource(id = R.string.wrapped_christmas_intro_title)
+                            WrappedKind.YEARLY -> stringResource(id = R.string.wrapped_yearly_intro_title)
+                            WrappedKind.MONTHLY -> stringResource(id = R.string.wrapped_intro_title)
+                        },
+                        style = baseStyle.copy(color = Color.Gray),
+                        modifier = Modifier.offset(x = 1.dp, y = 1.dp)
+                    )
+                    AutoResizingText(
+                        text = when (kind) {
+                            WrappedKind.CHRISTMAS -> stringResource(id = R.string.wrapped_christmas_intro_title)
+                            WrappedKind.YEARLY -> stringResource(id = R.string.wrapped_yearly_intro_title)
+                            WrappedKind.MONTHLY -> stringResource(id = R.string.wrapped_intro_title)
+                        },
+                        style = baseStyle.copy(color = theme.primary)
+                    )
                 }
             }
 
@@ -191,7 +239,11 @@ fun WrappedIntro(onNext: () -> Unit) {
                 enter = fadeIn(animationSpec = tween(FADE_IN_DURATION, delayMillis = SUBTITLE_DELAY)) + slideInVertically(animationSpec = tween(SLIDE_IN_DURATION, delayMillis = SUBTITLE_DELAY))
             ) {
                 Text(
-                    text = stringResource(id = R.string.wrapped_intro_subtitle),
+                    text = when (kind) {
+                        WrappedKind.CHRISTMAS -> stringResource(id = R.string.wrapped_christmas_intro_subtitle)
+                        WrappedKind.YEARLY -> stringResource(id = R.string.wrapped_yearly_intro_subtitle)
+                        WrappedKind.MONTHLY -> stringResource(id = R.string.wrapped_intro_subtitle)
+                    },
                     color = Color.White,
                     fontSize = 16.sp,
                     textAlign = TextAlign.Center
@@ -210,11 +262,15 @@ fun WrappedIntro(onNext: () -> Unit) {
             Button(
                 onClick = onNext,
                 shape = RoundedCornerShape(50),
-                colors = ButtonDefaults.buttonColors(containerColor = Color.White)
+                colors = ButtonDefaults.buttonColors(containerColor = theme.buttonBackground)
             ) {
                 Text(
-                    text = stringResource(id = R.string.wrapped_intro_button, WrappedConstants.displayMonthYear),
-                    color = Color.Black,
+                    text = when (kind) {
+                        WrappedKind.CHRISTMAS -> stringResource(id = R.string.wrapped_christmas_intro_button)
+                        WrappedKind.YEARLY -> stringResource(id = R.string.wrapped_yearly_intro_button, label)
+                        WrappedKind.MONTHLY -> stringResource(id = R.string.wrapped_intro_button, label)
+                    },
+                    color = theme.buttonText,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
                 )

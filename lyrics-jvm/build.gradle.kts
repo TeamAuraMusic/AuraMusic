@@ -10,7 +10,7 @@ plugins {
 }
 
 kotlin {
-    jvmToolchain(21)
+    jvmToolchain(25)
 
     sourceSets["main"].kotlin.srcDirs(
         "../lrclib/src/main/kotlin",

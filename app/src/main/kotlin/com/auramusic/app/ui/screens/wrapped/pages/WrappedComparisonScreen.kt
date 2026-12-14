@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.auramusic.app.ui.screens.wrapped.WrappedConstants
+import com.auramusic.app.ui.screens.wrapped.WrappedKind
 import com.auramusic.app.ui.screens.wrapped.components.AnimatedBackground
 import com.auramusic.app.ui.screens.wrapped.components.ShapeType
 import com.auramusic.app.ui.theme.bbh_bartle
@@ -51,7 +52,9 @@ fun WrappedComparisonScreen(
     currentUniqueArtists: Int,
     previousMonthUniqueArtists: Int,
     monthOverMonthChange: Float,
-    isVisible: Boolean
+    isVisible: Boolean,
+    kind: WrappedKind = WrappedConstants.kindFor(),
+    label: String = WrappedConstants.labelFor(kind)
 ) {
     var visible by remember { mutableStateOf(false) }
     val animatedChange = remember { Animatable(0f) }
@@ -67,6 +70,21 @@ fun WrappedComparisonScreen(
         }
     }
 
+    val title = when (kind) {
+        WrappedKind.CHRISTMAS -> "Year so far"
+        WrappedKind.YEARLY -> "Year over Year"
+        WrappedKind.MONTHLY -> "Month over Month"
+    }
+    val currentPeriodLabel = when (kind) {
+        WrappedKind.CHRISTMAS -> "This year"
+        WrappedKind.YEARLY -> "This year"
+        WrappedKind.MONTHLY -> "This month"
+    }
+    val previousPeriodLabel = when (kind) {
+        WrappedKind.CHRISTMAS -> "Last year"
+        WrappedKind.YEARLY -> "Last year"
+        WrappedKind.MONTHLY -> "Last month"
+    }
     val isUp = monthOverMonthChange >= 0
     val changeText = if (isUp) "+${String.format("%.0f", monthOverMonthChange)}%" else "${String.format("%.0f", monthOverMonthChange)}%"
     val verdict = when {
@@ -92,7 +110,7 @@ fun WrappedComparisonScreen(
                 enter = fadeIn(animationSpec = tween(1000, delayMillis = 200)) + slideInVertically(animationSpec = tween(1000, delayMillis = 200))
             ) {
                 Text(
-                    text = "Month over Month",
+                    text = title,
                     style = TextStyle(
                         fontFamily = bbh_bartle,
                         fontSize = 40.sp,
@@ -110,7 +128,7 @@ fun WrappedComparisonScreen(
                 enter = fadeIn(animationSpec = tween(1000, delayMillis = 400)) + slideInVertically(animationSpec = tween(1000, delayMillis = 400))
             ) {
                 Text(
-                    text = WrappedConstants.displayMonthYear,
+                    text = label,
                     style = MaterialTheme.typography.titleLarge.copy(
                         color = Color.White.copy(alpha = 0.7f),
                         textAlign = TextAlign.Center
@@ -156,6 +174,8 @@ fun WrappedComparisonScreen(
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 ComparisonRow(
                     label = "Listening Time",
+                    currentLabel = currentPeriodLabel,
+                    previousLabel = previousPeriodLabel,
                     current = "${currentMinutes} min",
                     previous = "${previousMonthMinutes} min",
                     isVisible = visible,
@@ -163,6 +183,8 @@ fun WrappedComparisonScreen(
                 )
                 ComparisonRow(
                     label = "Unique Songs",
+                    currentLabel = currentPeriodLabel,
+                    previousLabel = previousPeriodLabel,
                     current = "$currentUniqueSongs",
                     previous = "$previousMonthUniqueSongs",
                     isVisible = visible,
@@ -170,6 +192,8 @@ fun WrappedComparisonScreen(
                 )
                 ComparisonRow(
                     label = "Unique Artists",
+                    currentLabel = currentPeriodLabel,
+                    previousLabel = previousPeriodLabel,
                     current = "$currentUniqueArtists",
                     previous = "$previousMonthUniqueArtists",
                     isVisible = visible,
@@ -183,6 +207,8 @@ fun WrappedComparisonScreen(
 @Composable
 private fun ComparisonRow(
     label: String,
+    currentLabel: String = "This month",
+    previousLabel: String = "Last month",
     current: String,
     previous: String,
     isVisible: Boolean,
@@ -204,7 +230,7 @@ private fun ComparisonRow(
                     fontSize = 14.sp
                 )
                 Text(
-                    text = "This month",
+                    text = currentLabel,
                     color = Color.White,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold
@@ -224,7 +250,7 @@ private fun ComparisonRow(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "Last month",
+                text = previousLabel,
                 color = Color.White.copy(alpha = 0.5f),
                 fontSize = 14.sp
             )

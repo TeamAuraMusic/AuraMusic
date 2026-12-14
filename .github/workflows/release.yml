@@ -36,7 +36,7 @@ on:
         type: boolean
 
 env:
-  JAVA_VERSION: '21'
+  JAVA_VERSION: '25'
 
 jobs:
   desktop:

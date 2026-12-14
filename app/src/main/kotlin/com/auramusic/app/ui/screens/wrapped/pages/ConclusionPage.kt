@@ -23,13 +23,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.auramusic.app.R
+import com.auramusic.app.ui.screens.wrapped.WrappedConstants
+import com.auramusic.app.ui.screens.wrapped.WrappedKind
 import com.auramusic.app.ui.screens.wrapped.components.AnimatedBackground
 import com.auramusic.app.ui.screens.wrapped.components.ShapeType
 
 @Composable
 fun ConclusionPage(onClose: () -> Unit) {
+    val kind = WrappedConstants.kindFor()
+    val theme = WrappedConstants.themeFor(kind)
     Box(modifier = Modifier.fillMaxSize()) {
-        AnimatedBackground(elementCount = 30, shapeTypes = listOf(ShapeType.Circle, ShapeType.Line))
+        AnimatedBackground(
+            elementCount = 30,
+            shapeTypes = when (kind) {
+                WrappedKind.CHRISTMAS -> listOf(ShapeType.Snow, ShapeType.Circle)
+                WrappedKind.YEARLY -> listOf(ShapeType.Firework, ShapeType.Circle)
+                WrappedKind.MONTHLY -> listOf(ShapeType.Circle, ShapeType.Line)
+            },
+            color = theme.secondary
+        )
         Column(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.Center,
@@ -38,7 +50,11 @@ fun ConclusionPage(onClose: () -> Unit) {
             // Icon removed
             Spacer(modifier = Modifier.height(24.dp))
             Text(
-                text = stringResource(R.string.wrapped_thank_you),
+                text = when (kind) {
+                    WrappedKind.CHRISTMAS -> stringResource(R.string.wrapped_christmas_thank_you)
+                    WrappedKind.YEARLY -> stringResource(R.string.wrapped_yearly_thank_you)
+                    WrappedKind.MONTHLY -> stringResource(R.string.wrapped_thank_you)
+                },
                 style = TextStyle(
                     fontSize = 28.sp,
                     fontWeight = FontWeight.Bold,
@@ -47,7 +63,11 @@ fun ConclusionPage(onClose: () -> Unit) {
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = stringResource(R.string.wrapped_special_thanks),
+                text = when (kind) {
+                    WrappedKind.CHRISTMAS -> stringResource(R.string.wrapped_christmas_special_thanks)
+                    WrappedKind.YEARLY -> stringResource(R.string.wrapped_yearly_special_thanks)
+                    WrappedKind.MONTHLY -> stringResource(R.string.wrapped_special_thanks)
+                },
                 style = TextStyle(
                     fontSize = 16.sp,
                     color = Color.Gray

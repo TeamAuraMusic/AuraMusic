@@ -11,6 +11,8 @@ import com.auramusic.app.db.entities.Artist
 import com.auramusic.app.db.entities.SongWithStats
 
 data class WrappedState(
+    val kind: WrappedKind = WrappedConstants.kindFor(),
+    val label: String = WrappedConstants.displayMonthYear,
     val accountInfo: AccountInfo? = null,
     val totalMinutes: Long = 0,
     val topSongs: List<SongWithStats> = emptyList(),

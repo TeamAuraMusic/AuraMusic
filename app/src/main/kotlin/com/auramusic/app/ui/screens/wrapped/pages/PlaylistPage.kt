@@ -53,11 +53,18 @@ fun PlaylistPage() {
     val state by manager.state.collectAsState()
     val playlistCreationState = state.playlistCreationState
 
-    val (playlistImageRes, playlistImageName) = remember {
-        if (Random.nextBoolean()) {
-            Pair(R.drawable.wrapped_playlistv1, "wrapped_playlistv1")
-        } else {
-            Pair(R.drawable.wrapped_playlistv2, "wrapped_playlistv2")
+    val (playlistImageRes, playlistImageName) = remember(state.kind) {
+        when (state.kind) {
+            com.auramusic.app.ui.screens.wrapped.WrappedKind.CHRISTMAS ->
+                Pair(R.drawable.wrapped_playlist_christmas, "wrapped_playlist_christmas")
+            com.auramusic.app.ui.screens.wrapped.WrappedKind.YEARLY ->
+                Pair(R.drawable.wrapped_playlist_newyear, "wrapped_playlist_newyear")
+            com.auramusic.app.ui.screens.wrapped.WrappedKind.MONTHLY ->
+                if (Random.nextBoolean()) {
+                    Pair(R.drawable.wrapped_playlistv1, "wrapped_playlistv1")
+                } else {
+                    Pair(R.drawable.wrapped_playlistv2, "wrapped_playlistv2")
+                }
         }
     }
 
@@ -102,7 +109,11 @@ fun PlaylistPage() {
             )
             Spacer(modifier = Modifier.height(24.dp))
             Text(
-                text = stringResource(R.string.wrapped_playlist_title, WrappedConstants.displayMonthYear),
+                text = if (state.kind == com.auramusic.app.ui.screens.wrapped.WrappedKind.CHRISTMAS) {
+                    stringResource(R.string.wrapped_christmas_playlist_title)
+                } else {
+                    stringResource(R.string.wrapped_playlist_title, state.label)
+                },
                 style = TextStyle(
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,

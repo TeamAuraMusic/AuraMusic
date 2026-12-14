@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.auramusic.app.R
 import com.auramusic.app.ui.screens.wrapped.WrappedConstants
+import com.auramusic.app.ui.screens.wrapped.WrappedKind
 import com.auramusic.app.ui.screens.wrapped.WrappedState
 import com.auramusic.app.ui.screens.wrapped.components.AnimatedBackground
 import com.auramusic.app.ui.screens.wrapped.components.ShapeType
@@ -72,8 +73,16 @@ fun WrappedShareCardScreen(
         }
     }
 
+    val theme = WrappedConstants.themeFor(state.kind)
     Box(modifier = Modifier.fillMaxSize()) {
-        AnimatedBackground(shapeTypes = listOf(ShapeType.Circle, ShapeType.Line))
+        AnimatedBackground(
+            shapeTypes = when (state.kind) {
+                WrappedKind.CHRISTMAS -> listOf(ShapeType.Snow, ShapeType.Circle)
+                WrappedKind.YEARLY -> listOf(ShapeType.Firework, ShapeType.Circle)
+                WrappedKind.MONTHLY -> listOf(ShapeType.Circle, ShapeType.Line)
+            },
+            color = theme.secondary
+        )
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -121,7 +130,7 @@ fun WrappedShareCardScreen(
                 Button(
                     onClick = {
                         val bitmap = generateShareCardBitmap(context, state)
-                        saveAndShareBitmap(context, bitmap)
+                        saveAndShareBitmap(context, bitmap, state)
                     },
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(containerColor = Color.White),
@@ -154,13 +163,18 @@ private fun generateShareCardBitmap(context: Context, state: WrappedState): Bitm
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
 
-    // Background gradient
+    // Background gradient (colour depends on the Wrapped kind)
+    val (startColor, midColor, endColor) = when (state.kind) {
+        WrappedKind.CHRISTMAS -> Triple("#450A0A", "#7F1D1D", "#052E16")
+        WrappedKind.YEARLY -> Triple("#0B1026", "#1E1B4B", "#2D1B4E")
+        WrappedKind.MONTHLY -> Triple("#1A1A2E", "#16213E", "#0F3460")
+    }
     val gradient = LinearGradient(
         0f, 0f, 0f, height.toFloat(),
         intArrayOf(
-            android.graphics.Color.parseColor("#1a1a2e"),
-            android.graphics.Color.parseColor("#16213e"),
-            android.graphics.Color.parseColor("#0f3460")
+            android.graphics.Color.parseColor(startColor),
+            android.graphics.Color.parseColor(midColor),
+            android.graphics.Color.parseColor(endColor)
         ),
         null,
         Shader.TileMode.CLAMP
@@ -185,7 +199,7 @@ private fun generateShareCardBitmap(context: Context, state: WrappedState): Bitm
         textAlign = Paint.Align.CENTER
         isAntiAlias = true
     }
-    canvas.drawText(WrappedConstants.displayMonthYear, width / 2f, 280f, subtitlePaint)
+    canvas.drawText(state.label, width / 2f, 280f, subtitlePaint)
 
     // Stats
     val statValuePaint = Paint().apply {
@@ -259,7 +273,7 @@ private fun generateShareCardBitmap(context: Context, state: WrappedState): Bitm
     return bitmap
 }
 
-private fun saveAndShareBitmap(context: Context, bitmap: Bitmap) {
+private fun saveAndShareBitmap(context: Context, bitmap: Bitmap, state: WrappedState) {
     val file = File(
         context.getExternalFilesDir(Environment.DIRECTORY_PICTURES),
         "AuraMusic_Wrapped_${System.currentTimeMillis()}.png"
@@ -278,7 +292,7 @@ private fun saveAndShareBitmap(context: Context, bitmap: Bitmap) {
         type = "image/png"
         putExtra(Intent.EXTRA_STREAM, uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        putExtra(Intent.EXTRA_TEXT, "Check out my ${WrappedConstants.displayMonthYear} music stats on AuraMusic!")
+        putExtra(Intent.EXTRA_TEXT, "Check out my ${state.label} music stats on AuraMusic!")
     }
     context.startActivity(Intent.createChooser(shareIntent, "Share Wrapped Stats"))
 }

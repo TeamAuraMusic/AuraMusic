@@ -5,6 +5,7 @@
 
 package com.auramusic.app.ui.screens
 import com.auramusic.app.ui.screens.wrapped.WrappedConstants
+import com.auramusic.app.ui.screens.wrapped.WrappedKind
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -830,7 +831,17 @@ fun HomeScreen(
                                             FontFamily.Default
                                         }
                                         Text(
-                                            text = stringResource(R.string.wrapped_ready_title, WrappedConstants.displayMonthYear),
+                                            text = when (wrappedState.kind) {
+                                                WrappedKind.CHRISTMAS -> stringResource(R.string.wrapped_christmas_ready_title)
+                                                WrappedKind.YEARLY -> stringResource(
+                                                    R.string.wrapped_yearly_ready_title,
+                                                    WrappedConstants.labelFor(WrappedKind.YEARLY)
+                                                )
+                                                WrappedKind.MONTHLY -> stringResource(
+                                                    R.string.wrapped_ready_title,
+                                                    WrappedConstants.displayMonthYear
+                                                )
+                                            },
                                             style = MaterialTheme.typography.headlineLarge.copy(
                                                 fontFamily = bbhFont,
                                                 textAlign = TextAlign.Center
@@ -838,7 +849,11 @@ fun HomeScreen(
                                         )
                                         Spacer(modifier = Modifier.height(8.dp))
                                         Text(
-                                            text = stringResource(R.string.wrapped_ready_subtitle),
+                                            text = when (wrappedState.kind) {
+                                                WrappedKind.CHRISTMAS -> stringResource(R.string.wrapped_christmas_ready_subtitle)
+                                                WrappedKind.YEARLY -> stringResource(R.string.wrapped_yearly_ready_subtitle)
+                                                WrappedKind.MONTHLY -> stringResource(R.string.wrapped_ready_subtitle)
+                                            },
                                             style = MaterialTheme.typography.bodyLarge.copy(
                                                 textAlign = TextAlign.Center
                                             )

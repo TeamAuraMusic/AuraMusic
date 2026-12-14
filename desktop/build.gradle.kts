@@ -50,7 +50,7 @@ fun installerPackageVersion(appVersion: String): String {
 }
 
 kotlin {
-    jvmToolchain(21)
+    jvmToolchain(25)
 }
 
 val generateDesktopBuildInfo by tasks.registering {

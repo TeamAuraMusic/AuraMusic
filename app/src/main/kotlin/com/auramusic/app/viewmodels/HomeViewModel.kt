@@ -213,8 +213,14 @@ class HomeViewModel @Inject constructor(
         val lastWrappedMonth = prefs[LastWrappedMonthKey]
         val currentMonth = LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM"))
         val isNewMonth = lastWrappedMonth != currentMonth
+        // Christmas (25 Dec) and New Year (1 Jan) Wrapped always show, even mid-month.
+        val isSpecialDay = run {
+            val today = LocalDate.now()
+            (today.monthValue == 12 && today.dayOfMonth == 25) ||
+                (today.monthValue == 1 && today.dayOfMonth == 1)
+        }
 
-        isNewMonth || showWrappedPref
+        isNewMonth || showWrappedPref || isSpecialDay
     }.stateIn(viewModelScope, SharingStarted.Lazily, false)
 
     val wrappedSeen: StateFlow<Boolean> = context.dataStore.data.map { prefs ->
