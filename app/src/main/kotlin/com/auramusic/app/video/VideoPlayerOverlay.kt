@@ -600,8 +600,9 @@ private fun VideoExpandedPlayer(
                     onPictureInPicture = onPictureInPicture,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(16f / 9f),
+                        .aspectRatio(16f / 12f),
                     useFullHeight = false,
+                    forceZoomFill = true,
                     onChannelClick = onChannelClick,
                 )
                 VideoDetailPane(
@@ -745,6 +746,10 @@ private fun VideoSurfaceWithControls(
     // whole screen and a drag there means nothing, and on once the surface has been
     // grown deliberately - there the next step is to shrink it again.
     allowZoomDrag: Boolean = false,
+    // Portrait phones only: fill the taller box with the picture instead of
+    // letterboxing a wide video inside it (the sides are cropped). Tablet and
+    // landscape keep the resize mode the user picked in the settings overlay.
+    forceZoomFill: Boolean = false,
     onChannelClick: ((String) -> Unit)? = null,
     onPictureInPicture: (() -> Unit)? = null,
     bottomActions: (@Composable () -> Unit)? = null,
@@ -1019,7 +1024,14 @@ private fun VideoSurfaceWithControls(
             // overlay it with translucent gradients; the video surface itself is never wrapped
             // in a clipping or transforming container.
     ) {
-        AndroidVideoSurface(player, resizeModeOverride = uiState.resizeMode)
+        AndroidVideoSurface(
+            player,
+            resizeModeOverride = if (forceZoomFill && uiState.resizeMode == AspectRatioFrameLayout.RESIZE_MODE_FIT) {
+                AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            } else {
+                uiState.resizeMode
+            },
+        )
 
         // A light, even dim over the whole picture while the controls are up, so white
         // controls read on bright footage. Drawn below the captions so they stay crisp.

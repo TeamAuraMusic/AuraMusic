@@ -87,14 +87,17 @@ class NormalizationGainAudioProcessor : BaseAudioProcessor() {
      * Let the processor measure [trackId] itself and pick the gain. Calling it again for the same
      * track keeps the measurement; a different track starts over at 0 dB.
      */
-    fun useMeasuredLoudness(trackId: String?, minGainDb: Float, maxGainDb: Float) {
+    fun useMeasuredLoudness(trackId: String?, startGainDb: Float, minGainDb: Float, maxGainDb: Float) {
         this.minGainDb = minGainDb
         this.maxGainDb = maxGainDb
         if (!measuring || this.trackId != trackId) {
             this.trackId = trackId
             resetRequested = true
             measuredLevelDb = null
-            targetGain = 1f
+            // Start from the previous track's gain, not from 0 dB: resetting to unity made
+            // every unmeasured track begin at full volume and then drift while it measured
+            // itself, which is the audible up/down between tracks.
+            targetGain = 10f.pow(startGainDb / 20f)
         }
         measuring = true
     }
@@ -200,6 +203,9 @@ class NormalizationGainAudioProcessor : BaseAudioProcessor() {
         }
 
         if (countedSamples < MIN_MEASURE_SECONDS * sampleRate * channelCount) return
+        // Freeze the gain once enough audio was measured. A quiet intro or a loud chorus
+        // later in the track must not move the volume again inside the same track.
+        if (countedSamples >= FREEZE_MEASURE_SECONDS * sampleRate * channelCount) return
 
         val levelDb = (10.0 * log10(sumSquares / countedSamples)).toFloat()
         measuredLevelDb = levelDb
@@ -214,7 +220,8 @@ class NormalizationGainAudioProcessor : BaseAudioProcessor() {
     companion object {
         /** Level the measured tracks are brought to (average, dB below full scale). */
         const val TARGET_RMS_DB = -16f
-        private const val MIN_MEASURE_SECONDS = 1
+        private const val MIN_MEASURE_SECONDS = 8
+        private const val FREEZE_MEASURE_SECONDS = 25
         private const val SILENCE_MEAN_SQUARE = 1e-5 // about -50 dBFS
     }
 }

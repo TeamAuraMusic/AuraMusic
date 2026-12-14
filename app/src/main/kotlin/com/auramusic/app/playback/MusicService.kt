@@ -2569,7 +2569,7 @@ class MusicService :
                 val maxGainDb = MAX_GAIN_MB / 100f
                 if (loudness == null) {
                     Timber.tag(TAG).d("No YouTube loudness for $mediaId - measuring it from the audio")
-                    processor.useMeasuredLoudness(mediaId, minGainDb, maxGainDb)
+                    processor.useMeasuredLoudness(mediaId, processor.currentGainDb, minGainDb, maxGainDb)
                 } else {
                     val gainDb = (-loudness.toFloat()).coerceIn(minGainDb, maxGainDb)
                     processor.setGainDb(gainDb, mediaId)
