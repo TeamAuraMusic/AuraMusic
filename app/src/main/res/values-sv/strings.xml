@@ -1174,4 +1174,12 @@
     <string name="video_seek_bar">Sökreglage, %1$s av %2$s</string>
     <string name="wrapped_christmas_ready_title">Din ”Jul Wrapped” är klar!</string>
     <string name="wrapped_yearly_ready_title">Din %s Wrapped är redo!</string>
+    <string name="wrapped_christmas_ready_subtitle">Ditt år i musik, julutgåva</string>
+    <string name="wrapped_yearly_ready_subtitle">Hela ditt år i musik</string>
+    <string name="wrapped_christmas_intro_subtitle">Ditt år i musik, insvept till jul</string>
+    <string name="wrapped_christmas_intro_button">Se min jul Wrapped</string>
+    <string name="wrapped_yearly_intro_button">Se min %s Wrapped</string>
+    <string name="wrapped_christmas_special_thanks">En jul inslagen av ditt musikår.</string>
+    <string name="wrapped_yearly_special_thanks">Hela ditt år i musik, allt i en Wrapped.</string>
+    <string name="wrapped_christmas_playlist_title">Din jul Wrapped spellista</string>
 </resources>
