@@ -22,6 +22,7 @@ import com.auramusic.app.R
 import com.auramusic.app.constants.VideoCodec
 import com.auramusic.app.constants.VideoQuality
 import com.auramusic.app.utils.AuraPlayerUtils
+import com.auramusic.app.utils.toLibrary
 import com.auramusic.auravideo.AuraVideo
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -228,9 +229,24 @@ class VideoDownloadService : android.app.Service() {
         val dir = File(filesDir, VideoDownloadStore.DIR_NAME).apply { if (!exists()) mkdirs() }
 
         try {
+            // The chosen quality and codec, looked up without any copy already on
+            // the device: a re-download at another format must fetch that format,
+            // not hand the bytes already here back and save them as the new choice.
             val source = AuraPlayerUtils
-                .getVideoStreamSource(videoId, request.quality, request.codec)
+                .getDownloadStreamSource(videoId, request.quality, request.codec)
                 .getOrThrow()
+            val actualVideoMime = when (source) {
+                is AuraVideo.VideoStreamSource.Single -> source.mimeType
+                is AuraVideo.VideoStreamSource.Merged -> source.videoMimeType
+            }
+            if (!request.codec.isAuto && !AuraVideo.codecMatches(actualVideoMime, request.codec.toLibrary())) {
+                Timber.tag(TAG).w(
+                    "%s has no %s stream; saving %s instead",
+                    videoId,
+                    request.codec.label,
+                    actualVideoMime,
+                )
+            }
 
             val parts = when (source) {
                 is AuraVideo.VideoStreamSource.Single -> listOf(

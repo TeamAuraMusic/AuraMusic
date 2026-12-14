@@ -663,7 +663,31 @@ object VideoPlaybackManager {
 
         override fun onPlayerError(error: PlaybackException) {
             if (!isGuestActive()) return
+            val videoId = _uiState.value.session?.videoId
             _uiState.update { it.copy(isBuffering = false, error = error.message ?: "Playback error") }
+            // A downloaded copy is played with no second chance behind it: when the
+            // file on the device cannot be played, the stream is fetched instead, so
+            // tapping the video still plays it. Tried once only.
+            val ctx = currentContext
+            if (videoId != null && ctx != null && !localFallbackTriedFor.contains(videoId) &&
+                AuraPlayerUtils.hasLocalVideo(ctx, videoId)
+            ) {
+                localFallbackTriedFor += videoId
+                scope.launch {
+                    val source = AuraPlayerUtils.getVideoStreamSourceIgnoringLocal(videoId).getOrNull()
+                        ?: return@launch
+                    if (_uiState.value.session?.videoId != videoId) return@launch
+                    val sess = _uiState.value.session ?: return@launch
+                    loadMediaSourceInto(
+                        videoId = videoId,
+                        source = source,
+                        title = sess.title,
+                        channelName = sess.channelName,
+                        channelThumbnail = sess.channelThumbnail,
+                        startPositionMs = positionState.value.first,
+                    )
+                }
+            }
         }
 
         override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -1098,6 +1122,8 @@ object VideoPlaybackManager {
 
     /** The video the lookahead most recently appended to the shared playlist, if any. */
     private var queuedAheadVideoId: String? = null
+    // Videos whose offline copy already failed once and fell back to streaming.
+    private val localFallbackTriedFor = mutableSetOf<String>()
 
     /**
      * Resolves the next unplayed recommendation and appends it to the shared playlist behind

@@ -321,6 +321,14 @@ class VideoDownloadStore @Inject constructor(
      */
     fun download(request: Request) {
         scope.launch {
+            // A copy already on the device is taken off first when the new request
+            // is a different format, so the new bytes replace it instead of the
+            // store silently keeping the format that was already there.
+            entry(request.videoId)?.let { existing ->
+                val sameFormat = existing.quality == request.quality &&
+                    (request.codec.isAuto || existing.codec == request.codec)
+                if (!sameFormat) remove(request.videoId)
+            }
             enqueue(request)
             startServiceOnMainThread(request)
         }
@@ -540,6 +548,8 @@ class VideoDownloadStore @Inject constructor(
 
         fun localSource(context: Context, videoId: String): AuraVideo.VideoStreamSource? =
             get(context).localSource(videoId)
+
+        fun entry(context: Context, videoId: String): Entry? = get(context).entry(videoId)
 
         fun entries(context: Context): StateFlow<List<Entry>> = get(context)._entries
 

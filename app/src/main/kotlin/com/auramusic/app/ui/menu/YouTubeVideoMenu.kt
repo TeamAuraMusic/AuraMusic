@@ -88,6 +88,13 @@ fun YouTubeVideoMenu(
     showQueueActions: Boolean = true,
     /** Takes the video back out of the queue, shown in place of the queue actions. */
     onRemoveFromQueue: (() -> Unit)? = null,
+    /**
+     * True when this menu was opened for a copy already on the device. The download
+     * entry then offers to change the format, and removing the download is offered
+     * here as well as in the download dialog.
+     */
+    downloaded: Boolean = false,
+    onRemoveDownload: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -258,6 +265,18 @@ fun YouTubeVideoMenu(
                             },
                         ),
                     )
+                    if (onRemoveDownload != null) {
+                        add(
+                            Material3MenuItemData(
+                                title = { Text(stringResource(R.string.remove_download)) },
+                                icon = { Icon(painterResource(R.drawable.delete), null) },
+                                onClick = {
+                                    onRemoveDownload()
+                                    onDismiss()
+                                },
+                            ),
+                        )
+                    }
                     if (onChannelClick != null) channels.filter { it.id != null }.ifEmpty {
                         listOfNotNull(video.channelId?.let { Artist(name = video.channelName, id = it) })
                     }.forEach { channel ->
@@ -304,7 +323,7 @@ fun YouTubeVideoMenu(
                 scope.launch {
                     // Same flow as the player's download button: resolve at the chosen quality,
                     // then hand the request to the store, which starts the download service.
-                    val source = AuraPlayerUtils.getVideoStreamSource(video.videoId, quality, codec).getOrNull()
+                    val source = AuraPlayerUtils.getDownloadStreamSource(video.videoId, quality, codec).getOrNull()
                     preparingDownload = false
                     if (source == null) {
                         Toast.makeText(context, R.string.video_download_unavailable, Toast.LENGTH_SHORT).show()

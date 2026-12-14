@@ -117,6 +117,8 @@ import com.auramusic.app.ui.component.rememberArtworkAccent
 import com.auramusic.app.ui.menu.AutoPlaylistMenu
 import com.auramusic.app.ui.menu.SelectionSongMenu
 import com.auramusic.app.ui.menu.SongMenu
+import com.auramusic.app.ui.menu.YouTubeVideoMenu
+import com.auramusic.app.ui.screens.videos.VideoMenuButton
 import com.auramusic.app.ui.utils.backToMain
 import com.auramusic.app.utils.makeTimeString
 import com.auramusic.app.utils.rememberEnumPreference
@@ -132,6 +134,7 @@ import androidx.compose.ui.layout.ContentScale
 import com.auramusic.app.video.VideoDownloadStore
 import com.auramusic.app.video.VideoPlaybackManager
 import com.auramusic.innertube.models.Thumbnail
+import com.auramusic.innertube.models.YouTubeVideoItem
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
@@ -272,6 +275,7 @@ private fun DownloadedVideoRow(
     download: VideoDownloadStore.Entry,
     onPlay: () -> Unit,
     onRemove: () -> Unit,
+    onMenu: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -279,7 +283,7 @@ private fun DownloadedVideoRow(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .combinedClickable(onLongClick = onRemove, onClick = onPlay)
+            .combinedClickable(onLongClick = onMenu, onClick = onPlay)
             .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
         Box(
@@ -379,12 +383,7 @@ private fun DownloadedVideoRow(
             )
         }
 
-        IconButton(onClick = onRemove) {
-            Icon(
-                painter = painterResource(R.drawable.delete),
-                contentDescription = stringResource(R.string.remove_download),
-            )
-        }
+        VideoMenuButton(onClick = onMenu)
     }
 }
 
@@ -754,6 +753,22 @@ fun AutoPlaylistScreen(
     // refreshed once a second showed a download as stalled between ticks.
     val pendingVideoDownloads by VideoDownloadStore.pendingFlow(context).collectAsState()
 
+    val filteredVideoDownloads = remember(videoDownloads, query) {
+        val text = query.text.trim()
+        if (text.isEmpty()) videoDownloads
+        else videoDownloads.filter { entry ->
+            entry.title.contains(text, ignoreCase = true) ||
+                entry.channelName.contains(text, ignoreCase = true)
+        }
+    }
+    val filteredPendingVideoDownloads = remember(pendingVideoDownloads, query) {
+        val text = query.text.trim()
+        if (text.isEmpty()) pendingVideoDownloads
+        else pendingVideoDownloads.filter { pending ->
+            pending.title.contains(text, ignoreCase = true) ||
+                pending.channelName.contains(text, ignoreCase = true)
+        }
+    }
     val playDownloadedVideo: (VideoDownloadStore.Entry) -> Unit = { download ->
         // The downloaded videos are the queue, the way the downloaded songs are:
         // playing one starts it, and Up next/autoplay follow the same list.
@@ -852,7 +867,7 @@ fun AutoPlaylistScreen(
                             modifier = Modifier.animateItem(),
                         )
                     }
-                    items(pendingVideoDownloads, key = { "pending_${it.videoId}" }) { pending ->
+                    items(filteredPendingVideoDownloads, key = { "pending_${it.videoId}" }) { pending ->
                         PendingVideoRow(
                             pending = pending,
                             onRetry = { VideoDownloadStore.retry(context, pending.videoId) },
@@ -860,11 +875,35 @@ fun AutoPlaylistScreen(
                             modifier = Modifier.animateItem(),
                         )
                     }
-                    items(videoDownloads, key = { it.videoId }) { download ->
+                    items(filteredVideoDownloads, key = { it.videoId }) { download ->
                         DownloadedVideoRow(
                             download = download,
                             onPlay = { playDownloadedVideo(download) },
                             onRemove = { VideoDownloadStore.cancel(context, download.videoId) },
+                            onMenu = {
+                                menuState.show {
+                                    YouTubeVideoMenu(
+                                        video = YouTubeVideoItem(
+                                            videoId = download.videoId,
+                                            title = download.title,
+                                            channelName = download.channelName,
+                                            durationText = download.durationMs
+                                                .takeIf { it > 0 }
+                                                ?.let { formatDownloadedVideoDuration(it) },
+                                            thumbnails = listOfNotNull(
+                                                download.thumbnailUrl?.let { Thumbnail(it, null, null) },
+                                            ),
+                                        ),
+                                        channels = emptyList(),
+                                        onChannelClick = null,
+                                        onDismiss = menuState::dismiss,
+                                        downloaded = true,
+                                        onRemoveDownload = {
+                                            VideoDownloadStore.cancel(context, download.videoId)
+                                        },
+                                    )
+                                }
+                            },
                             modifier = Modifier.animateItem(),
                         )
                     }

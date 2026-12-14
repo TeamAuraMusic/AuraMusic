@@ -894,9 +894,23 @@ private fun VideoSurfaceWithControls(
             }
             .pointerInput(useFullHeight) {
                 var dragMode = DragMode.NONE
+                // The volume and brightness the drag started from. Moving back to the
+                // start must give the start back: computing from the total move, not
+                // from one small step at a time, is what makes the level follow the
+                // finger and come back with it.
+                var dragStartVolume = 0f
+                var dragStartBrightness = 0f
+                var dragTotalY = 0f
                 detectVerticalDragGestures(
                     onDragStart = { offset ->
                         noteInteraction()
+                        dragTotalY = 0f
+                        dragStartBrightness = (activity?.window?.attributes?.screenBrightness
+                            ?.takeIf { it >= 0f }) ?: defaultBrightness
+                        dragStartVolume = run {
+                            val max = audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC)?.coerceAtLeast(1) ?: 1
+                            (audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 0).toFloat() / max
+                        }
                         dragMode = when {
                             offset.x < size.width / 3f -> DragMode.BRIGHTNESS
                             offset.x > size.width * 2f / 3f -> DragMode.VOLUME
@@ -929,6 +943,7 @@ private fun VideoSurfaceWithControls(
                         dragMode = DragMode.NONE
                     },
                 ) { change, dragAmount ->
+                    dragTotalY += dragAmount
                     when (dragMode) {
                         DragMode.COLLAPSE -> {
                             if (dragAmount > 0f) {
@@ -938,11 +953,11 @@ private fun VideoSurfaceWithControls(
                         }
                         DragMode.BRIGHTNESS -> {
                             change.consume()
-                            val delta = -dragAmount / size.height
-                            val base = activity?.window?.attributes?.screenBrightness
-                                ?.takeIf { it >= 0f }
-                                ?: defaultBrightness
-                            val newBrightness = (base + delta * 1.2f).coerceIn(0.05f, 1f)
+                            // From where the drag started, by the whole move: the
+                            // brightness on screen is the finger's position, and
+                            // sliding back brings it back.
+                            val delta = -dragTotalY / size.height
+                            val newBrightness = (dragStartBrightness + delta * 1.2f).coerceIn(0.05f, 1f)
                             activity?.window?.let { window ->
                                 val attrs = window.attributes
                                 attrs.screenBrightness = newBrightness
@@ -954,10 +969,14 @@ private fun VideoSurfaceWithControls(
                         DragMode.VOLUME -> {
                             change.consume()
                             val max = audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) ?: return@detectVerticalDragGestures
+                            // The same rule as brightness, in volume steps: the level
+                            // is where the finger is, counted from where the drag
+                            // started. Going by each small step alone lost the small
+                            // moves to rounding, so the volume jumped, then stuck.
+                            val startSteps = dragStartVolume * max.coerceAtLeast(1)
+                            val deltaSteps = (-dragTotalY / size.height) * max * 1.2f
+                            val target = (startSteps + deltaSteps).toInt().coerceIn(0, max)
                             val current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-                            val target = (current + (-dragAmount / size.height) * max * 1.2f)
-                                .toInt()
-                                .coerceIn(0, max)
                             if (target != current) {
                                 audioManager.setStreamVolume(
                                     AudioManager.STREAM_MUSIC,
@@ -2716,7 +2735,7 @@ private fun DownloadActionButton() {
                     // rather than through the playback preference: what gets stored on
                     // the device is this choice, and it must not change how the video
                     // currently playing streams.
-                    val source = AuraPlayerUtils.getVideoStreamSource(id, quality, codec).getOrNull()
+                    val source = AuraPlayerUtils.getDownloadStreamSource(id, quality, codec).getOrNull()
                     if (source == null) {
                         // Nothing to fetch and no transfer to start, so the button would
                         // sit on "Download" with no explanation. Say why instead.

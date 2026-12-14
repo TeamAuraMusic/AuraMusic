@@ -488,6 +488,68 @@ object AuraVideo {
         )
     }
 
+    fun codecFamilyOfMime(mimeType: String?): Int = codecFamily(mimeType)
+
+    fun codecMatches(mimeType: String?, codec: VideoCodec): Boolean =
+        codec.isAuto || (codecFamily(mimeType) >= 0 && codecFamily(mimeType) == codec.family)
+
+    fun codecRankOfMime(mimeType: String?, codec: VideoCodec): Int = codecRank(mimeType, codec)
+
+    /**
+     * The best playable stream for [quality] and [codec], preferring merged
+     * audio+video when the chosen codec has no muxed stream at that height.
+     * Returns null only when no stream matches the codec at any height.
+     */
+    suspend fun getDownloadStreamSource(
+        videoId: String,
+        quality: VideoQuality,
+        codec: VideoCodec,
+    ): Result<VideoStreamSource> = runCatching {
+        val streamInfo = NewPipeExtractor.getStreamInfo(videoId)
+            ?: error("No stream info for $videoId")
+        val muxed = streamInfo.videoStreams
+        val videoOnly = streamInfo.videoOnlyStreams
+        val audioOnly = pickBestAudioStream(streamInfo.audioStreams)
+            ?: error("No audio stream for $videoId")
+        fun merged(): VideoStreamSource.Merged? {
+            val match = findBestStream(
+                videoOnly.filter { codecMatches(it.format?.mimeType, codec) },
+                requireAudio = false,
+                quality = quality,
+                codec = codec,
+            ) ?: return null
+            val url = match.content ?: match.url
+            if (url.isNullOrBlank()) return null
+            return VideoStreamSource.Merged(
+                videoUrl = url,
+                videoMimeType = sanitizeMimeTypeForExoPlayer(match.format?.mimeType),
+                audioUrl = audioOnly.content ?: audioOnly.url ?: return null,
+                audioMimeType = sanitizeMimeType(audioOnly.format?.mimeType),
+                height = match.height,
+            )
+        }
+        fun single(): VideoStreamSource.Single? {
+            val match = findBestStream(
+                muxed.filter { codecMatches(it.format?.mimeType, codec) },
+                requireAudio = true,
+                quality = quality,
+                codec = codec,
+            ) ?: return null
+            val url = match.content ?: match.url
+            if (url.isNullOrBlank()) return null
+            return VideoStreamSource.Single(url, sanitizeMimeTypeForExoPlayer(match.format?.mimeType))
+        }
+        // Merged first when the codec is explicit or the height needs it; otherwise
+        // the muxed copy. Either way the codec is honoured when the video offers it.
+        if (!codec.isAuto || quality.isAuto || quality.height > 720) {
+            merged()?.let { return@runCatching it }
+        }
+        single()?.let { return@runCatching it }
+        merged()?.let { return@runCatching it }
+        // Last resort: any codec (Auto behaviour) so the download still lands.
+        getVideoStreamSource(videoId, quality, VideoCodec.CODEC_AUTO).getOrThrow()
+    }
+
     /**
      * Resolve a video as either a single muxed stream or a pair of video-only +
      * audio-only streams that the caller will merge at the media-source layer.

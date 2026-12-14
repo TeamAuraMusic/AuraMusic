@@ -69,6 +69,28 @@ object AuraPlayerUtils {
         }
     }
 
+    fun hasLocalVideo(ctx: Context, videoId: String): Boolean =
+        com.auramusic.app.video.VideoDownloadStore.entry(ctx, videoId) != null &&
+            com.auramusic.app.video.VideoDownloadStore.localSource(ctx, videoId) != null
+
+    suspend fun getDownloadStreamSource(
+        videoId: String,
+        quality: VideoQuality = preferredVideoQuality,
+        codec: VideoCodec = preferredVideoCodec,
+    ): Result<AuraVideo.VideoStreamSource> =
+        withContext(Dispatchers.IO) {
+            AuraVideo.getDownloadStreamSource(videoId, quality.toLibrary(), codec.toLibrary())
+        }
+
+    suspend fun getVideoStreamSourceIgnoringLocal(
+        videoId: String,
+        quality: VideoQuality = preferredVideoQuality,
+        codec: VideoCodec = preferredVideoCodec,
+    ): Result<AuraVideo.VideoStreamSource> =
+        withContext(Dispatchers.IO) {
+            AuraVideo.getVideoStreamSource(videoId, quality.toLibrary(), codec.toLibrary())
+        }
+
     /**
      * Resolve a video stream as either a single muxed URL or a pair of
      * video-only + audio-only streams that the player must merge.
