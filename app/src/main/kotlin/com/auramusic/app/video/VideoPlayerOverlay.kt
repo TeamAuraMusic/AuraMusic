@@ -600,7 +600,7 @@ private fun VideoExpandedPlayer(
                     onPictureInPicture = onPictureInPicture,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(16f / 12f),
+                        .aspectRatio(16f / 9f),
                     useFullHeight = false,
                     onChannelClick = onChannelClick,
                 )
@@ -1288,9 +1288,12 @@ private fun PlayerCenterControls(
         horizontalArrangement = Arrangement.spacedBy(36.dp, Alignment.CenterHorizontally),
     ) {
         OverlayIconButton(
-            icon = R.drawable.ic_skip_previous,
-            contentDescription = stringResource(R.string.video_player_up_next),
-            onClick = { VideoPlaybackManager.playPrevious() },
+            icon = R.drawable.replay,
+            contentDescription = stringResource(R.string.seek_backward_dynamic),
+            onClick = {
+                val (pos, dur) = VideoPlaybackManager.positionState.value
+                VideoPlaybackManager.seekTo((pos - 10_000L).coerceIn(0L, dur))
+            },
             size = 52.dp,
             iconSize = 28.dp,
         )
@@ -1343,9 +1346,12 @@ private fun PlayerCenterControls(
             }
         }
         OverlayIconButton(
-            icon = R.drawable.ic_skip_next,
-            contentDescription = stringResource(R.string.video_player_up_next),
-            onClick = { VideoPlaybackManager.playNext() },
+            icon = R.drawable.fast_forward,
+            contentDescription = stringResource(R.string.seek_forward_dynamic),
+            onClick = {
+                val (pos, dur) = VideoPlaybackManager.positionState.value
+                VideoPlaybackManager.seekTo((pos + 10_000L).coerceIn(0L, dur))
+            },
             size = 52.dp,
             iconSize = 28.dp,
         )
@@ -1451,7 +1457,7 @@ private fun PlayerBottomControls(
 }
 
 /**
- * YouTube-style slim progress bar: a thin track with a small thumb that can be
+ * Slim progress bar: a thin track with a small thumb that can be
  * tapped or dragged to seek. While it is being dragged the track thickens and the
  * thumb grows a halo, so the control under the finger is plainly the one moving.
  */
@@ -1545,10 +1551,18 @@ private fun SlimSeekBar(
                 .clip(CircleShape)
                 .background(Color.White.copy(alpha = 0.28f))
         )
-        // SponsorBlock skip segments, tinted on the track itself: they sit over the
-        // unplayed line and under the played fill, so a part already watched keeps the
-        // fill color and the way ahead shows what will be skipped and in what color.
-        // Tiny segments get a minimum width so they stay visible, like on the desktop bar.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(progress)
+                .align(Alignment.CenterStart)
+                .height(trackHeight)
+                .clip(CircleShape)
+                .background(activeColor)
+        )
+        // SponsorBlock skip segments, drawn over the played fill as well as over the
+        // unplayed line, so a segment that has been watched or skipped keeps its own
+        // color instead of being covered by the fill. Tiny segments get a minimum
+        // width so they stay visible, like on the desktop bar.
         sponsorSegments.forEach { segment ->
             val startFraction = segment.startProgress.coerceIn(0f, 1f)
             var endFraction = segment.endProgress.coerceIn(0f, 1f)
@@ -1566,14 +1580,6 @@ private fun SlimSeekBar(
                     .background(segmentColor),
             )
         }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(progress)
-                .align(Alignment.CenterStart)
-                .height(trackHeight)
-                .clip(CircleShape)
-                .background(activeColor)
-        )
         // Chapter boundaries, so the shape of the video is visible before scrubbing it.
         // Drawn as small gaps cut across the track.
         chapters.forEach { chapter ->
@@ -2257,23 +2263,19 @@ private fun CompactActionChip(
     contentDescription: String,
     onClick: () -> Unit,
 ) {
-    val container by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.14f),
-        animationSpec = tween(180),
-        label = "compactChipContainer",
-    )
+    // Only the icon marks the choice; the chip itself stays the same either way.
     Surface(
         onClick = onClick,
         shape = CircleShape,
-        color = container,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = if (selected) 0f else 0.12f)),
+        color = Color.White.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
         modifier = Modifier.size(40.dp)
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 painter = painterResource(icon),
                 contentDescription = contentDescription,
-                tint = if (selected) MaterialTheme.colorScheme.onPrimary else Color.White,
+                tint = if (selected) MaterialTheme.colorScheme.primary else Color.White,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -2490,19 +2492,10 @@ private fun LikeDislikePill(
     likeCountText: String?,
 ) {
     val haptic = LocalHapticFeedback.current
-    val selectedContainer = MaterialTheme.colorScheme.secondaryContainer
-    val selectedContent = MaterialTheme.colorScheme.onSecondaryContainer
+    // Only the icon marks the choice: the pill and the count text stay exactly
+    // as they are, liked or not.
+    val selectedContent = MaterialTheme.colorScheme.primary
     val idleContent = MaterialTheme.colorScheme.onSurface
-    val likeContainer by animateColorAsState(
-        targetValue = if (isLiked) selectedContainer else Color.Transparent,
-        animationSpec = tween(180),
-        label = "likeContainer",
-    )
-    val dislikeContainer by animateColorAsState(
-        targetValue = if (isDisliked) selectedContainer else Color.Transparent,
-        animationSpec = tween(180),
-        label = "dislikeContainer",
-    )
     val likeLabel = stringResource(R.string.video_player_like)
     val dislikeLabel = stringResource(R.string.video_player_dislike)
 
@@ -2516,7 +2509,6 @@ private fun LikeDislikePill(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxHeight()
-                    .background(likeContainer)
                     .clickable {
                         haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                         VideoPlaybackManager.toggleLike()
@@ -2533,8 +2525,8 @@ private fun LikeDislikePill(
                 Text(
                     text = likeCountText?.takeIf { it.isNotBlank() } ?: likeLabel,
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (isLiked) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (isLiked) selectedContent else idleContent,
+                    fontWeight = FontWeight.Medium,
+                    color = idleContent,
                 )
             }
             Box(
@@ -2547,7 +2539,6 @@ private fun LikeDislikePill(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .fillMaxHeight()
-                    .background(dislikeContainer)
                     .clickable {
                         haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                         VideoPlaybackManager.toggleDislike()
