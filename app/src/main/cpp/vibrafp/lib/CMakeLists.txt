@@ -14,6 +14,8 @@ target_compile_options(vibra_fp PRIVATE
     -Wextra
     -Werror
     -O2
+    -fno-ident
+    -g0
 )
 
 # Set C++ standard
