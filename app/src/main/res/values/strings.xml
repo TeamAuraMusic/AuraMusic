@@ -520,7 +520,7 @@
     <string name="follow_theme">Follow theme</string>
     <string name="gradient">Gradient</string>
     <string name="liquid_glass_effect">Liquid glass effect</string>
-    <string name="liquid_glass_effect_desc">Apple-style frosted glass on mini player and cards</string>
+    <string name="liquid_glass_effect_desc">Clear shiny glass on mini player and cards</string>
     <string name="liquid_glass_blur_radius">Blur intensity</string>
     <string name="liquid_glass_corner_radius">Corner radius</string>
     <string name="liquid_glass_opacity">Opacity</string>

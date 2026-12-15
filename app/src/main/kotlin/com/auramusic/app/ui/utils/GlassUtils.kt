@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
@@ -50,20 +51,22 @@ fun Modifier.liquidGlass(
         if (enabled) {
             val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
             val glassBaseAlpha = if (isDark) alpha.coerceAtLeast(0.3f) else alpha
-            val shimmerColor = if (isDark) Color.White.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.1f)
+            val shineAlpha = if (isDark) 0.18f else 0.28f
             Modifier
                 .clip(RoundedCornerShape(cornerRadius))
                 .background(
                     MaterialTheme.colorScheme.surfaceVariant.copy(alpha = glassBaseAlpha)
                 )
-                .then(
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        Modifier.blur(blurRadius)
-                    } else {
-                        Modifier
-                    }
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = shineAlpha),
+                            Color.White.copy(alpha = shineAlpha * 0.3f),
+                            Color.Transparent
+                        )
+                    ),
+                    RoundedCornerShape(cornerRadius)
                 )
-                .background(shimmerColor, RoundedCornerShape(cornerRadius))
         } else {
             Modifier
         }
@@ -87,21 +90,22 @@ fun LiquidGlassContainer(
         } else {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.2f else 0.15f
         }
-        val shimmerColor = if (isDark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.1f)
         Box(
             modifier = modifier
                 .clip(RoundedCornerShape(cornerRadius))
                 .background(
                     MaterialTheme.colorScheme.surfaceVariant.copy(alpha = baseAlpha)
                 )
-                .then(
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        Modifier.blur(20.dp)
-                    } else {
-                        Modifier
-                    }
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = if (isDark) 0.16f else 0.22f),
+                            Color.White.copy(alpha = if (isDark) 0.05f else 0.07f),
+                            Color.Transparent
+                        )
+                    ),
+                    RoundedCornerShape(cornerRadius)
                 )
-                .background(shimmerColor, RoundedCornerShape(cornerRadius))
         ) {
             content()
         }

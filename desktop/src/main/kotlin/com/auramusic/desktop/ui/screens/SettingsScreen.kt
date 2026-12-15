@@ -626,7 +626,7 @@ private fun AppearancePage(
     }
     SwitchCard(
         title = "Liquid Glass",
-        subtitle = "Frosted-glass look on song boxes",
+        subtitle = "Clear shiny look on song boxes",
         checked = settings.liquidGlass,
         onCheckedChange = { appState.updateSettings { s -> s.copy(liquidGlass = it) } },
     )

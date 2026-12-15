@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.auramusic.desktop.navigation.Screen
 import com.auramusic.desktop.ui.components.DesktopTopBar
+import com.auramusic.desktop.ui.components.LocalLiquidGlass
 import com.auramusic.desktop.ui.components.MiniPlayerBar
 import com.auramusic.desktop.ui.components.SidebarNav
 import com.auramusic.desktop.ui.screens.*
@@ -85,7 +86,7 @@ fun AuraMusicApp() {
         val scaledDensity = remember(baseDensity, scale) {
             Density(density = baseDensity.density * scale, fontScale = baseDensity.fontScale)
         }
-        CompositionLocalProvider(LocalDensity provides scaledDensity) {
+        CompositionLocalProvider(LocalDensity provides scaledDensity, LocalLiquidGlass provides settings.liquidGlass) {
         Surface(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier

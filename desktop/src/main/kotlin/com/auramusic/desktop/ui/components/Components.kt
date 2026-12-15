@@ -105,6 +105,10 @@ fun ArtworkImage(
     }
 }
 
+// ── Liquid glass composition local ─────────────────────────────────────────────
+
+val LocalLiquidGlass = compositionLocalOf { false }
+
 // ── Song row ──────────────────────────────────────────────────────────────────
 
 @Composable
@@ -122,6 +126,7 @@ fun SongRow(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val hovered by interactionSource.collectIsHoveredAsState()
+    val liquidGlass = LocalLiquidGlass.current
     val bgColor by animateColorAsState(
         targetValue = when {
             isPlaying -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
@@ -138,6 +143,22 @@ fun SongRow(
             .padding(bottom = 6.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(bgColor, RoundedCornerShape(16.dp))
+            .then(
+                if (liquidGlass) {
+                    Modifier.background(
+                        Brush.linearGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.22f),
+                                Color.White.copy(alpha = 0.06f),
+                                Color.Transparent,
+                            )
+                        ),
+                        RoundedCornerShape(16.dp),
+                    )
+                } else {
+                    Modifier
+                }
+            )
             .hoverable(interactionSource)
             .clickable(onClick = onPlay)
             .pointerHoverIcon(PointerIcon.Hand)
@@ -307,6 +328,22 @@ private fun GenericItemRow(
             .padding(bottom = 6.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(16.dp))
+            .then(
+                if (LocalLiquidGlass.current) {
+                    Modifier.background(
+                        Brush.linearGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.22f),
+                                Color.White.copy(alpha = 0.06f),
+                                Color.Transparent,
+                            )
+                        ),
+                        RoundedCornerShape(16.dp),
+                    )
+                } else {
+                    Modifier
+                }
+            )
             .clickable(onClick = onClick)
             .pointerHoverIcon(PointerIcon.Hand)
             .padding(horizontal = 12.dp, vertical = 10.dp),
