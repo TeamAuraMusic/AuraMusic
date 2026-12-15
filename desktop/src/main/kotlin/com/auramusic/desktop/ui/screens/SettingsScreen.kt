@@ -589,6 +589,7 @@ private fun AppearancePage(
     dynamicTheme: Boolean,
     uiScale: Float,
 ) {
+    val settings by appState.settings.collectAsState()
     SettingCard {
         Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
             Text(
@@ -623,6 +624,12 @@ private fun AppearancePage(
             }
         }
     }
+    SwitchCard(
+        title = "Liquid Glass",
+        subtitle = "Frosted-glass look on song boxes",
+        checked = settings.liquidGlass,
+        onCheckedChange = { appState.updateSettings { s -> s.copy(liquidGlass = it) } },
+    )
     SwitchCard(
         title = "Artwork colours",
         subtitle = "Tint the app with the dominant colour of the playing cover art",
