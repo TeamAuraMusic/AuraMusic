@@ -6,9 +6,14 @@ plugins {
 
 buildscript {
     repositories {
-        mavenCentral()
-        maven { setUrl("https://jitpack.io") }
+        // Same order as settings.gradle.kts: the Maven Central mirror first, then Google,
+        // then JitPack, with Maven Central only as a last resort. Maven Central answers
+        // build hosts with HTTP 429 under load, and a 429 fails the build instead of
+        // moving on to the next repository - so it must not be the first one asked.
+        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
         google()
+        maven { setUrl("https://jitpack.io") }
+        mavenCentral()
     }
     dependencies {
         classpath(libs.gradle)

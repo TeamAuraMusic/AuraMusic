@@ -1,12 +1,13 @@
 pluginManagement {
     repositories {
         // Maven Central mirror first, the same one dependencyResolutionManagement uses.
-        // The Hilt plugin is only on Maven Central and some build hosts block
-        // repo.maven.apache.org, so without this the plugin sometimes fails to resolve.
+        // The Hilt plugin is only on Maven Central, and repo.maven.apache.org answers
+        // some build hosts with HTTP 429 or blocks them. Gradle fails on that instead of
+        // trying the next repository, so Maven Central is kept last, for fallback only.
         maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
         google()
-        mavenCentral()
         gradlePluginPortal()
+        mavenCentral()
     }
 }
 
