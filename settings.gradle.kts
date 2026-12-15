@@ -15,12 +15,15 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         // Maven Central mirror first: some build hosts block repo.maven.apache.org.
+        // Then Google Maven (AndroidX, Media3, WorkManager), which Maven Central does not
+        // host. Maven Central is kept last: when a package is not there it answers HTTP
+        // 429 instead of 404 under load, and Gradle fails the build instead of moving on.
         maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
-        mavenCentral()
+        google()
         maven { url = uri("https://jitpack.io") }
         maven { url = uri("https://s01.oss.sonatype.org/content/repositories/snapshots/") }
         maven { url = uri("https://s01.oss.sonatype.org/content/repositories/releases/") }
-        google()
+        mavenCentral()
     }
 }
 
