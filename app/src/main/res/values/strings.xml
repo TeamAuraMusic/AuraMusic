@@ -1193,6 +1193,15 @@
     <string name="video_player_subscribe_count">%s subscribers</string>
     <string name="video_player_views">%s views</string>
     <string name="video_player_autoplay_next">Autoplay next</string>
+    <string name="video_player_lock">Lock controls</string>
+    <string name="video_player_unlock">Unlock controls</string>
+    <string name="video_player_speed_chip">Playback speed %1$s. Tap to change.</string>
+    <string name="video_player_quality_chip">Video quality %1$s. Tap to change.</string>
+    <string name="video_player_ended">Video ended</string>
+    <string name="video_player_replay">Replay</string>
+    <string name="video_player_next">Next video</string>
+    <string name="video_player_autoplay_countdown">Next video in %1$d s</string>
+    <string name="video_player_autoplay_starting">Starting next video…</string>
     <string name="video_player_autoplay_next_desc">Play the next recommended video automatically</string>
     <string name="video_player_add_to_playlist">Add to playlist</string>
     <string name="video_player_added_to_playlist">Added to playlist</string>

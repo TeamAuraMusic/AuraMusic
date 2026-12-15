@@ -72,6 +72,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
@@ -784,6 +785,9 @@ private fun VideoSurfaceWithControls(
     var collapseDragPx by remember { mutableFloatStateOf(0f) }
     var scrubPreviewMs by remember { mutableStateOf<Long?>(null) }
     var isForward by remember { mutableStateOf(true) }
+    // Controls are locked: the chrome stays hidden and the picture ignores every
+    // gesture, so a hand resting on the screen cannot pause or scrub by accident.
+    var locked by remember { mutableStateOf(false) }
     var seekHint by remember { mutableStateOf<String?>(null) }
     var adjustPreview by remember {
         mutableStateOf<AdjustPreview?>(null)
@@ -816,6 +820,11 @@ private fun VideoSurfaceWithControls(
             (android.os.SystemClock.elapsedRealtime() - lastInteractionMs)
         if (remaining > 0) delay(remaining)
         currentOnControlsChange(false)
+    }
+
+    // Locking hides the controls at once. Only the small unlock button stays.
+    LaunchedEffect(locked) {
+        if (locked) onControlsChange(false)
     }
 
     // Restore system brightness when leaving the expanded player so the window
@@ -872,7 +881,8 @@ private fun VideoSurfaceWithControls(
                     Modifier
                 }
             )
-            .pointerInput(Unit) {
+            .pointerInput(locked) {
+                if (locked) return@pointerInput
                 detectTapGestures(
                     onTap = {
                         noteInteraction()
@@ -902,7 +912,8 @@ private fun VideoSurfaceWithControls(
                     }
                 )
             }
-            .pointerInput(useFullHeight) {
+            .pointerInput(useFullHeight, locked) {
+                if (locked) return@pointerInput
                 var dragMode = DragMode.NONE
                 // The volume and brightness the drag started from. Moving back to the
                 // start must give the start back: computing from the total move, not
@@ -1001,7 +1012,8 @@ private fun VideoSurfaceWithControls(
                     }
                 }
             }
-            .pointerInput(durMs) {
+            .pointerInput(durMs, locked) {
+                if (locked) return@pointerInput
                 var dragBaseMs = 0L
                 detectHorizontalDragGestures(
                     onDragStart = {
@@ -1082,6 +1094,7 @@ private fun VideoSurfaceWithControls(
                     channelName = session.channelName,
                     channelId = session.channelId,
                     onChannelClick = onChannelClick,
+                    onLock = { locked = true },
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
                 PlayerBottomControls(
@@ -1121,6 +1134,37 @@ private fun VideoSurfaceWithControls(
                 mode = preview.mode,
                 fraction = preview.fraction,
                 modifier = Modifier.align(Alignment.Center),
+            )
+        }
+
+        // Locked: one small button stays on screen so the lock can be lifted. The
+        // rest of the controls and every gesture on the picture are off.
+        if (locked) {
+            OverlayIconButton(
+                icon = R.drawable.lock_open,
+                contentDescription = stringResource(R.string.video_player_unlock),
+                onClick = {
+                    locked = false
+                    noteInteraction()
+                    onControlsChange(true)
+                },
+                size = 44.dp,
+                iconSize = 20.dp,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(top = 12.dp),
+            )
+        }
+
+        // End screen: Replay, Next and a few suggestions. It sits above the
+        // picture only once the video has finished.
+        if (uiState.showEndScreen && !locked) {
+            PlayerEndScreen(
+                uiState = uiState,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 16.dp),
             )
         }
     }
@@ -1181,6 +1225,7 @@ private fun PlayerTopBar(
     channelId: String? = null,
     modifier: Modifier = Modifier,
     onPictureInPicture: (() -> Unit)? = null,
+    onLock: (() -> Unit)? = null,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -1238,6 +1283,14 @@ private fun PlayerTopBar(
                         }
                 )
             }
+        }
+        if (onLock != null) {
+            OverlayIconButton(
+                icon = R.drawable.lock,
+                contentDescription = stringResource(R.string.video_player_lock),
+                onClick = onLock,
+                iconSize = 20.dp,
+            )
         }
         OverlayIconButton(
             icon = R.drawable.settings,
@@ -1446,6 +1499,28 @@ private fun PlayerBottomControls(
                 color = Color.White.copy(alpha = 0.7f),
             )
             Spacer(modifier = Modifier.weight(1f))
+            // Quick chips: tap the speed to move to the next step, tap the quality
+            // to open the player settings where the full list lives.
+            val nextSpeed = PLAYER_SPEED_STEPS.firstOrNull { it > uiState.playbackSpeed + 0.001f }
+                ?: PLAYER_SPEED_STEPS.first()
+            PlayerQuickChip(
+                text = formatSpeed(uiState.playbackSpeed),
+                contentDescription = stringResource(
+                    R.string.video_player_speed_chip,
+                    formatSpeed(uiState.playbackSpeed),
+                ),
+                onClick = { VideoPlaybackManager.setPlaybackSpeed(nextSpeed) },
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            PlayerQuickChip(
+                text = uiState.videoQuality.label,
+                contentDescription = stringResource(
+                    R.string.video_player_quality_chip,
+                    uiState.videoQuality.label,
+                ),
+                onClick = { VideoPlaybackManager.toggleSettings() },
+            )
+            Spacer(modifier = Modifier.width(4.dp))
             // Fullscreen toggle
             OverlayIconButton(
                 icon = if (uiState.isFullScreen) R.drawable.fullscreen_exit else R.drawable.fullscreen,
@@ -1484,6 +1559,8 @@ private fun VideoDetailPane(
     val listState = rememberLazyListState()
     val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(DetailTab.UpNext.ordinal) }
+    val paneDensity = LocalDensity.current
+    val paneSwipeThresholdPx = with(paneDensity) { 64.dp.toPx() }
     // The app's menu host lives underneath the video overlay, so a sheet opened from
     // the queue would be hidden by the player. The pane hosts its own instead.
     val menuState = remember { MenuState() }
@@ -1533,7 +1610,23 @@ private fun VideoDetailPane(
 
     LazyColumn(
         state = listState,
-        modifier = modifier,
+        // Swipe left for Comments and right for Up next. The list still scrolls
+        // vertically: this detector only claims a drag that moves sideways.
+        modifier = modifier.pointerInput(paneSwipeThresholdPx, selectedTab) {
+            var dragTotal = 0f
+            detectHorizontalDragGestures(
+                onDragStart = { dragTotal = 0f },
+                onDragEnd = {
+                    when {
+                        dragTotal < -paneSwipeThresholdPx && selectedTab < DetailTab.entries.lastIndex ->
+                            selectedTab += 1
+                        dragTotal > paneSwipeThresholdPx && selectedTab > 0 ->
+                            selectedTab -= 1
+                    }
+                },
+                onDragCancel = { dragTotal = 0f },
+            ) { _, dragAmount -> dragTotal += dragAmount }
+        },
         contentPadding = PaddingValues(bottom = 24.dp)
     ) {
         item(key = "info") {
@@ -3593,3 +3686,250 @@ private fun AndroidVideoSurface(player: ExoPlayer, resizeModeOverride: Int) {
  * short enough that acting on it is still a choice rather than a fait accompli.
  */
 private const val UP_NEXT_TILE_WINDOW_MS = 40_000L
+
+/**
+ * Steps the quick speed chip walks through. The settings sheet still lists them all.
+ */
+private val PLAYER_SPEED_STEPS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
+
+/** Speed as the chip shows it: "1x", "1.5x", "1.25x". */
+private fun formatSpeed(speed: Float): String {
+    val rounded = (speed * 100f).roundToInt() / 100f
+    if (rounded == rounded.toInt().toFloat()) return rounded.toInt().toString() + "x"
+    return String.format(java.util.Locale.US, "%.2f", rounded).trimEnd('0').trimEnd('.') + "x"
+}
+
+/** A small text pill for the controls: speed and quality live here for quick access. */
+@Composable
+private fun PlayerQuickChip(
+    text: String,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = Color.Black.copy(alpha = 0.34f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+        modifier = modifier
+            .height(30.dp)
+            .semantics(mergeDescendants = true) { this.contentDescription = contentDescription },
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(horizontal = 10.dp),
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/**
+ * Shown over the picture once the video ends: Replay, Next and a few suggestions.
+ * With autoplay on it counts down to the next video, so there is time to pick another.
+ */
+@Composable
+private fun PlayerEndScreen(
+    uiState: VideoPlaybackManager.UiState,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val currentId = uiState.session?.videoId
+    val suggestions = remember(uiState.queue, uiState.recommendations, currentId) {
+        (uiState.queue + uiState.recommendations)
+            .filter { it.videoId != currentId }
+            .distinctBy { it.videoId }
+            .take(3)
+    }
+    val next = suggestions.firstOrNull()
+    val autoplayCountdown = uiState.autoplayEnabled && next != null
+    var secondsLeft by remember(currentId) { mutableIntStateOf(END_SCREEN_COUNTDOWN_SECONDS) }
+    LaunchedEffect(currentId, autoplayCountdown) {
+        if (!autoplayCountdown) return@LaunchedEffect
+        secondsLeft = END_SCREEN_COUNTDOWN_SECONDS
+        while (secondsLeft > 0) {
+            delay(1_000)
+            secondsLeft -= 1
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = Color.Black.copy(alpha = 0.82f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+        shadowElevation = 8.dp,
+        modifier = modifier.widthIn(max = 380.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = stringResource(R.string.video_player_ended),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                    modifier = Modifier.weight(1f),
+                )
+                if (autoplayCountdown) {
+                    Text(
+                        text = if (secondsLeft > 0) {
+                            stringResource(R.string.video_player_autoplay_countdown, secondsLeft)
+                        } else {
+                            stringResource(R.string.video_player_autoplay_starting)
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White.copy(alpha = 0.72f),
+                    )
+                }
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                EndScreenButton(
+                    icon = R.drawable.replay,
+                    label = stringResource(R.string.video_player_replay),
+                    highlighted = true,
+                    onClick = { VideoPlaybackManager.replayCurrent() },
+                )
+                if (next != null) {
+                    EndScreenButton(
+                        icon = R.drawable.ic_skip_next,
+                        label = stringResource(R.string.video_player_next),
+                        highlighted = false,
+                        onClick = { VideoPlaybackManager.playNext() },
+                    )
+                }
+            }
+            if (suggestions.isNotEmpty()) {
+                HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+                suggestions.forEach { item ->
+                    EndScreenSuggestion(
+                        item = item,
+                        onClick = {
+                            VideoPlaybackManager.playWithDetails(
+                                context = context,
+                                videoId = item.videoId,
+                                title = item.title,
+                                channelName = item.channelName,
+                                channelId = item.channelId,
+                                channelThumbnail = item.thumbnail,
+                                viewCountText = item.viewCountText,
+                                publishedTimeText = item.publishedTimeText,
+                            )
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EndScreenButton(
+    icon: Int,
+    label: String,
+    highlighted: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = if (highlighted) Color.White else Color.White.copy(alpha = 0.16f),
+        border = if (highlighted) null else BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+        modifier = Modifier
+            .height(38.dp)
+            .semantics(mergeDescendants = true) { this.contentDescription = label },
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = 14.dp),
+        ) {
+            Icon(
+                painter = painterResource(icon),
+                contentDescription = null,
+                tint = if (highlighted) Color.Black else Color.White,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = if (highlighted) Color.Black else Color.White,
+            )
+        }
+    }
+}
+
+@Composable
+private fun EndScreenSuggestion(
+    item: VideoPlaybackManager.RecommendationItem,
+    onClick: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 2.dp),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(width = 76.dp, height = 43.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color.White.copy(alpha = 0.10f)),
+        ) {
+            AsyncImage(
+                model = item.thumbnail,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Icon(
+                painter = painterResource(R.drawable.play),
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.9f),
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Medium,
+                color = Color.White,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (item.channelName.isNotBlank()) {
+                Text(
+                    text = item.channelName,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.68f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/** Matches the autoplay delay in VideoPlaybackManager, so the text counts down in step. */
+private const val END_SCREEN_COUNTDOWN_SECONDS = 5
+

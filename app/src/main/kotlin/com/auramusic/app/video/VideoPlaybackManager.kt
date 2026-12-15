@@ -235,6 +235,8 @@ object VideoPlaybackManager {
         val commentsContinuation: NewPipeExtractor.NextPage? = null,
         val isLoadingMoreComments: Boolean = false,
         val showSettings: Boolean = false,
+        /** True once the current video has ended and the end screen should be shown. */
+        val showEndScreen: Boolean = false,
         val playbackSpeed: Float = 1.0f,
         val resizeMode: Int = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT,
         val videoQuality: VideoQuality = VideoQuality.QUALITY_720P,
@@ -308,6 +310,9 @@ object VideoPlaybackManager {
     /** Guards the one cold-start restore per process. */
     @Volatile private var restoreAttempted = false
     private var tickerJob: Job? = null
+    /** Waits out the end screen countdown before autoplay moves to the next video. */
+    private var endScreenJob: Job? = null
+    private const val END_SCREEN_AUTOPLAY_DELAY_MS = 5_000L
 
     /**
      * Brings back the video that was on screen when the app last closed, as a paused
@@ -657,6 +662,7 @@ object VideoPlaybackManager {
                         isBuffering = false,
                         error = null,
                         videoAspectRatio = exo.videoSize.toDisplayAspectRatioOrNull(),
+                        showEndScreen = false,
                     )
                 }
             }
@@ -665,7 +671,20 @@ object VideoPlaybackManager {
                 // position from before the last stretch, so a finished video could be
                 // left in Continue Watching at ~90% and resume into its final seconds.
                 markCurrentWatched()
-                if (_uiState.value.autoplayEnabled) playNext()
+                // Show the end screen with Replay, Next and a few suggestions. With
+                // autoplay on the next video starts after a short countdown, so the
+                // listener can still choose something else first.
+                val endedId = _uiState.value.session?.videoId
+                _uiState.update { it.copy(showEndScreen = true) }
+                endScreenJob?.cancel()
+                endScreenJob = null
+                if (_uiState.value.autoplayEnabled) {
+                    endScreenJob = scope.launch {
+                        delay(END_SCREEN_AUTOPLAY_DELAY_MS)
+                        val now = _uiState.value
+                        if (now.showEndScreen && now.session?.videoId == endedId) playNext()
+                    }
+                }
             }
         }
 
@@ -852,6 +871,7 @@ object VideoPlaybackManager {
          */
         queueOnStart: List<RecommendationItem>? = null,
     ) {
+        clearEndScreen()
         val current = _uiState.value
         val startingQueue = queueOnStart?.let { list ->
             val deduped = ArrayList<RecommendationItem>(list.size + 1)
@@ -1895,9 +1915,19 @@ object VideoPlaybackManager {
         }
     }
 
+    /** Takes the end screen down and cancels the autoplay timer behind it. */
+    private fun clearEndScreen() {
+        endScreenJob?.cancel()
+        endScreenJob = null
+        if (_uiState.value.showEndScreen) {
+            _uiState.update { it.copy(showEndScreen = false) }
+        }
+    }
+
     fun playNext() {
         // The lookahead keeps the next video queued on the shared playlist, so skipping is a
         // native advance with no reload gap. Only a drained queue falls back to a full load.
+        clearEndScreen()
         val exo = player
         val currentId = _uiState.value.session?.videoId
 
@@ -1941,6 +1971,7 @@ object VideoPlaybackManager {
     }
 
     fun playPrevious() {
+        clearEndScreen()
         val exo = player
         // Repeat one always restarts this video. So does a queue with nothing
         // before this video: the button must never look dead, so it starts the
@@ -2232,6 +2263,10 @@ object VideoPlaybackManager {
     }
 
     fun togglePlayPause() {
+        if (_uiState.value.showEndScreen) {
+            replayCurrent()
+            return
+        }
         val exo = player ?: return
         if (_uiState.value.isPlaying) {
             exo.pause()
@@ -2284,7 +2319,16 @@ object VideoPlaybackManager {
         handoffGeneration.incrementAndGet()
     }
 
+    /** Replays the current video from the start and closes the end screen. */
+    fun replayCurrent() {
+        clearEndScreen()
+        val exo = player ?: return
+        exo.seekTo(0L)
+        exo.play()
+    }
+
     fun seekTo(positionMs: Long) {
+        clearEndScreen()
         val exo = player ?: return
         _uiState.update { it.copy(positionMs = positionMs) }
         exo.seekTo(positionMs)
