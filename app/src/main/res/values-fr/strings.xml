@@ -1181,4 +1181,21 @@
     <string name="home_greeting_afternoon">Bonjour</string>
     <string name="home_greeting_evening">Bonsoir</string>
     <string name="home_greeting_night">Bonsoir</string>
+    <string name="video_seek_bar">Barre de recherche, %1$s sur %2$s</string>
+    <string name="video_player_fullscreen">Plein écran</string>
+    <string name="wrapped_christmas_ready_title">Votre cadeau de Noël est prêt !</string>
+    <string name="wrapped_yearly_ready_title">Votre Rétrospective %s est prête !</string>
+    <string name="wrapped_christmas_ready_subtitle">Votre année musicale, édition de Noël</string>
+    <string name="wrapped_yearly_ready_subtitle">Votre année en musique</string>
+    <string name="wrapped_christmas_intro_title">Joyeux Noël</string>
+    <string name="wrapped_christmas_intro_subtitle">Votre année musicale, en cadeau pour Noël</string>
+    <string name="wrapped_christmas_intro_button">Découvrez mon cadeau pour Noël</string>
+    <string name="wrapped_yearly_intro_title">Bonne année</string>
+    <string name="wrapped_yearly_intro_subtitle">Votre année en musique</string>
+    <string name="wrapped_yearly_intro_button">Voir ma Rétrospective %s</string>
+    <string name="wrapped_christmas_thank_you">Joyeux Noël et merci de votre écoute</string>
+    <string name="wrapped_christmas_special_thanks">Un cadeau de Noël composé de vos morceaux préférés de l\'année.</string>
+    <string name="wrapped_yearly_thank_you">Bonne année et merci de votre écoute</string>
+    <string name="wrapped_yearly_special_thanks">Toute votre année en musique, réunie dans une seule « Rétrospective ».</string>
+    <string name="wrapped_christmas_playlist_title">Votre playlist « Rétrospective de Noël »</string>
 </resources>
