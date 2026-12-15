@@ -8,6 +8,7 @@
 package com.auramusic.app.ui.component
 
 import com.auramusic.app.constants.GridCornerRadius
+import com.auramusic.app.ui.utils.liquidGlassFromPrefs
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animate
@@ -181,7 +182,7 @@ inline fun ListItem(
             .padding(horizontal = 8.dp)
             .padding(bottom = 6.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(
+            .liquidGlassFromPrefs().background(
                 color = backgroundColor.copy(alpha = backgroundAlpha),
                 shape = RoundedCornerShape(16.dp)
             )
