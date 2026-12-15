@@ -258,11 +258,18 @@ fun HomeScreen(appState: AppState, modifier: Modifier = Modifier) {
                         SectionTitle("From the community")
                         LazyRow(
                             state = rowStates.getOrPut("row-community") { LazyListState() },
-                            contentPadding = PaddingValues(horizontal = 24.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            contentPadding = PaddingValues(16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
                             items(community, key = { it.id }) { playlist ->
-                                PlaylistCard(playlist) { appState.openPlaylist(playlist) }
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                        .padding(8.dp),
+                                ) {
+                                    PlaylistCard(playlist) { appState.openPlaylist(playlist) }
+                                }
                             }
                         }
                     }
