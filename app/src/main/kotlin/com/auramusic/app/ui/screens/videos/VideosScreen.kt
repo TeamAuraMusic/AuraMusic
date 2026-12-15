@@ -13,6 +13,7 @@ package com.auramusic.app.ui.screens.videos
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -68,9 +69,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
@@ -89,10 +92,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -110,6 +115,7 @@ import com.auramusic.app.constants.VideoFeedGridViewKey
 import com.auramusic.app.ui.component.ChannelAvatarStack
 import com.auramusic.app.ui.component.MarqueeTitle
 import com.auramusic.app.ui.component.ChannelPickerDialog
+import com.auramusic.app.ui.component.prefetchChannelAvatars
 import com.auramusic.app.ui.component.prefetchVideoChannels
 import com.auramusic.app.ui.component.rememberVideoChannels
 import com.auramusic.app.ui.component.shimmer.ShimmerHost
@@ -117,6 +123,7 @@ import com.auramusic.app.utils.compactViewCount
 import com.auramusic.app.utils.rememberPreference
 import com.auramusic.app.video.VideoPlaybackManager
 import com.auramusic.innertube.YouTube
+import com.auramusic.innertube.models.Artist
 import com.auramusic.innertube.models.Thumbnail
 import com.auramusic.innertube.models.YouTubeVideoItem
 import com.auramusic.app.video.VideoDownloadStore
@@ -139,7 +146,10 @@ fun VideosScreen(
     val context = LocalContext.current
     var gridView by rememberPreference(VideoFeedGridViewKey, true)
     var activeFilter by remember { mutableStateOf(VideoFeedFilter.ALL) }
-    val menuState = LocalMenuState.current
+    // The section whose "See all" sheet is open, or null when none is.
+    var seeAllSection by remember {
+        mutableStateOf<com.auramusic.app.video.VideoRecommendationManager.FeedSection?>(null)
+    }
 
     val insets = LocalPlayerAwareWindowInsets.current.asPaddingValues()
     val configuration = LocalConfiguration.current
@@ -376,7 +386,15 @@ fun VideosScreen(
     LaunchedEffect(feed) {
         if (feed.isEmpty()) return@LaunchedEffect
         prefetchVideoChannels(
-            videos = feed.take(24).map { it.videoId to it.channelName },
+            videos = feed.take(30).map { it.videoId to it.channelName },
+            scope = scope,
+        )
+        // Cards whose data has no channel image get it from the channel page. Start
+        // those lookups now so the avatars are there before the cards are.
+        prefetchChannelAvatars(
+            channelIds = feed.take(30)
+                .filter { it.channelThumbnailUrl.isNullOrBlank() }
+                .mapNotNull { it.channelId ?: it.channels.firstOrNull()?.id },
             scope = scope,
         )
     }
@@ -386,8 +404,26 @@ fun VideosScreen(
         prefetchVideoChannels(
             videos = personalSections
                 .flatMap { section -> section.videos }
-                .take(16)
+                .take(24)
                 .map { it.videoId to it.channelName },
+            scope = scope,
+        )
+        prefetchChannelAvatars(
+            channelIds = personalSections
+                .flatMap { section -> section.videos }
+                .take(24)
+                .filter { it.channelThumbnailUrl.isNullOrBlank() }
+                .mapNotNull { it.channelId ?: it.channels.firstOrNull()?.id },
+            scope = scope,
+        )
+    }
+
+    // Saved and history rows often carry a channel id but no avatar yet.
+    LaunchedEffect(savedVideos, historyVideos) {
+        prefetchChannelAvatars(
+            channelIds = (savedVideos + historyVideos)
+                .filter { it.channelAvatarUrl.isNullOrBlank() }
+                .mapNotNull { it.channelId },
             scope = scope,
         )
     }
@@ -478,24 +514,6 @@ fun VideosScreen(
     }
     val openChannel: (String) -> Unit = { channelId ->
         navController.navigate("youtube_channel/$channelId?ts=${System.currentTimeMillis()}")
-    }
-    // "See all" on a personal section opens its videos as a list in a bottom sheet.
-    val openSection: (com.auramusic.app.video.VideoRecommendationManager.FeedSection) -> Unit = { section ->
-        menuState.show {
-            SectionSeeAllSheet(
-                section = section,
-                isCurrentlyPlaying = isCurrentlyPlaying,
-                watchHistoryById = watchHistoryById,
-                onPlay = { video ->
-                    menuState.dismiss()
-                    playVideo(video)
-                },
-                onChannelClick = { channelId ->
-                    menuState.dismiss()
-                    openChannel(channelId)
-                },
-            )
-        }
     }
 
     Column(
@@ -686,7 +704,7 @@ fun VideosScreen(
                                     ) {
                                         SectionHeader(
                                             title = section.title,
-                                            onSeeAll = { openSection(section) },
+                                            onSeeAll = { seeAllSection = section },
                                         )
                                     }
                                     item(
@@ -749,7 +767,7 @@ fun VideosScreen(
                                     stickyHeader(key = "section_${sectionIndex}_${section.title}") {
                                         SectionHeader(
                                             title = section.title,
-                                            onSeeAll = { openSection(section) },
+                                            onSeeAll = { seeAllSection = section },
                                             modifier = Modifier.background(MaterialTheme.colorScheme.background),
                                         )
                                     }
@@ -869,6 +887,46 @@ fun VideosScreen(
                     modifier = Modifier.padding(top = 10.dp),
                 ) {
                     ContainedLoadingIndicator(modifier = Modifier.padding(6.dp))
+                }
+            }
+        }
+    }
+
+    // "See all": a tall list of the whole section. It opens fully expanded and the
+    // list scrolls inside it, so every row in the section can be reached.
+    seeAllSection?.let { section ->
+        ModalBottomSheet(
+            onDismissRequest = { seeAllSection = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surface,
+        ) {
+            Text(
+                text = section.title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
+            )
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false),
+                contentPadding = PaddingValues(bottom = 24.dp),
+            ) {
+                items(items = section.videos, key = { it.videoId }) { video ->
+                    FeedVideoListRow(
+                        video = video,
+                        isNowPlaying = isCurrentlyPlaying(video.videoId),
+                        watchProgress = watchHistoryById[video.videoId]?.watchProgress ?: 0f,
+                        onClick = {
+                            seeAllSection = null
+                            playVideo(video)
+                        },
+                        onChannelClick = { channelId ->
+                            seeAllSection = null
+                            openChannel(channelId)
+                        },
+                    )
                 }
             }
         }
@@ -1236,7 +1294,7 @@ private fun SectionHeader(
             .fillMaxWidth()
             // Air between sections: they used to run into each other with nothing
             // marking where one ended, so a long scroll read as one flat run.
-            .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 10.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -1844,56 +1902,218 @@ private fun PersonalSectionRail(
     onChannelClick: (String) -> Unit,
 ) {
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(items = section.videos, key = { it.videoId }) { video ->
-            Box(modifier = Modifier.width(196.dp)) {
-                FeedVideoGridCard(
-                    video = video,
-                    isNowPlaying = isCurrentlyPlaying(video.videoId),
-                    watchProgress = watchHistoryById[video.videoId]?.watchProgress ?: 0f,
-                    onClick = { onPlay(video) },
-                    onChannelClick = onChannelClick,
-                )
-            }
+            SectionRailCard(
+                video = video,
+                isNowPlaying = isCurrentlyPlaying(video.videoId),
+                watchProgress = watchHistoryById[video.videoId]?.watchProgress ?: 0f,
+                onClick = { onPlay(video) },
+                onChannelClick = onChannelClick,
+            )
         }
     }
 }
 
-/** "See all": every video of a section as rows inside the bottom sheet. */
+/**
+ * Card used in the horizontal section rails. Its own design rather than the grid card
+ * squeezed narrow: a wider 16:9 picture, a two-line title that keeps every card the
+ * same height, and the channel row underneath.
+ */
 @Composable
-private fun SectionSeeAllSheet(
-    section: com.auramusic.app.video.VideoRecommendationManager.FeedSection,
-    isCurrentlyPlaying: (String) -> Boolean,
-    watchHistoryById: Map<String, VideoPlaybackManager.VideoHistoryEntry>,
-    onPlay: (YouTubeVideoItem) -> Unit,
+private fun SectionRailCard(
+    video: YouTubeVideoItem,
+    isNowPlaying: Boolean,
+    watchProgress: Float,
+    onClick: () -> Unit,
     onChannelClick: (String) -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        Text(
-            text = section.title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-        )
-        LazyColumn(
+    var showChannelPicker by remember { mutableStateOf(false) }
+    val channels = rememberVideoChannels(video.videoId, video.channels, video.channelName)
+    val menuState = LocalMenuState.current
+    val density = LocalDensity.current
+    // Slides and fades in the first time the card scrolls into view, so the row
+    // arrives with motion from the right instead of snapping on screen.
+    var appeared by remember(video.videoId) { mutableStateOf(false) }
+    LaunchedEffect(video.videoId) { appeared = true }
+    val entranceAlpha by animateFloatAsState(
+        targetValue = if (appeared) 1f else 0f,
+        animationSpec = tween(320),
+        label = "railCardAlpha",
+    )
+    val entranceSlide by animateFloatAsState(
+        targetValue = if (appeared) 0f else with(density) { 32.dp.toPx() },
+        animationSpec = tween(320),
+        label = "railCardSlide",
+    )
+    val showMenu: () -> Unit = {
+        menuState.show {
+            YouTubeVideoMenu(
+                video = video,
+                channels = channels,
+                onChannelClick = onChannelClick,
+                onDismiss = menuState::dismiss,
+            )
+        }
+    }
+    Column(
+        modifier = Modifier
+            .width(232.dp)
+            .graphicsLayer {
+                alpha = entranceAlpha
+                translationX = entranceSlide
+            }
+            .clip(RoundedCornerShape(18.dp))
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = showMenu,
+            )
+            .padding(2.dp),
+    ) {
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 520.dp),
-            contentPadding = PaddingValues(bottom = 16.dp),
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         ) {
-            items(items = section.videos, key = { it.videoId }) { video ->
-                FeedVideoListRow(
-                    video = video,
-                    isNowPlaying = isCurrentlyPlaying(video.videoId),
-                    watchProgress = watchHistoryById[video.videoId]?.watchProgress ?: 0f,
-                    onClick = { onPlay(video) },
-                    onChannelClick = onChannelClick,
+            val thumbnailUrl = video.thumbnails.maxByOrNull { it.width ?: 0 }?.url
+            if (thumbnailUrl != null) {
+                AsyncImage(
+                    model = thumbnailUrl,
+                    contentDescription = video.title,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter)
+                    .height(44.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f))
+                        )
+                    )
+            )
+            if (isNowPlaying) {
+                NowPlayingBars(
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp),
+                )
+            }
+            if (video.isLive) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(8.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0xFFE53935))
+                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.live),
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            } else if (video.durationText != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(8.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color.Black.copy(alpha = 0.78f))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = video.durationText.orEmpty(),
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+            }
+            if (watchProgress > 0f) {
+                VideoWatchBar(
+                    progress = watchProgress,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth(),
                 )
             }
         }
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = video.title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            minLines = 2,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 6.dp),
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp),
+        ) {
+            val channelClick: () -> Unit = {
+                if (channels.size > 1) showChannelPicker = true
+                else video.channelId?.let(onChannelClick)
+            }
+            ChannelAvatarStack(
+                channels = channels,
+                primaryThumbnailUrl = video.channelThumbnailUrl,
+                size = 24.dp,
+                onClick = channelClick,
+            )
+            Text(
+                text = video.channelName,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        val meta = listOfNotNull(
+            video.viewCountText?.let { compactViewCount(it) },
+            video.publishedTimeText,
+        ).joinToString(" • ")
+        if (meta.isNotBlank()) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = meta,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 6.dp),
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+    }
+    if (showChannelPicker) {
+        ChannelPickerDialog(
+            channels = channels,
+            onDismiss = { showChannelPicker = false },
+            onSelect = { channel ->
+                showChannelPicker = false
+                channel.id?.let(onChannelClick)
+            },
+            primaryThumbnailUrl = video.channelThumbnailUrl,
+        )
     }
 }
 
@@ -1933,6 +2153,18 @@ private fun historyEntryToVideo(entry: VideoPlaybackManager.VideoHistoryEntry): 
         title = entry.title,
         channelName = entry.channelName,
         channelId = entry.channelId,
+        channelThumbnailUrl = entry.channelAvatarUrl,
+        channels = if (entry.channelName.isNotBlank()) {
+            listOf(
+                Artist(
+                    name = entry.channelName,
+                    id = entry.channelId,
+                    avatarUrl = entry.channelAvatarUrl,
+                ),
+            )
+        } else {
+            emptyList()
+        },
         thumbnails = listOfNotNull(
             entry.videoThumbnailUrl?.let { Thumbnail(url = it, width = null, height = null) }
         ),
@@ -1943,6 +2175,12 @@ private fun downloadEntryToVideo(entry: VideoDownloadStore.Entry): YouTubeVideoI
         videoId = entry.videoId,
         title = entry.title,
         channelName = entry.channelName,
+        // Downloads do not record the channel id, so the name is all the avatar can show.
+        channels = if (entry.channelName.isNotBlank()) {
+            listOf(Artist(name = entry.channelName, id = null, avatarUrl = null))
+        } else {
+            emptyList()
+        },
         thumbnails = listOfNotNull(
             entry.thumbnailUrl?.let { Thumbnail(url = it, width = null, height = null) }
         ),

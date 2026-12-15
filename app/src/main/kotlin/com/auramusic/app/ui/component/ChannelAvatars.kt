@@ -12,7 +12,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.Composable
@@ -48,22 +54,44 @@ import java.util.concurrent.ConcurrentHashMap
 object ChannelAvatarStore {
     // ConcurrentHashMap rejects null values, so "looked up, has no art" is stored as blank.
     private val avatars = ConcurrentHashMap<String, String>()
+    // One lookup per channel at a time: ten cards from the same channel used to fire
+    // ten channel-page requests before the first one answered.
+    private val inFlight = ConcurrentHashMap<String, CompletableDeferred<String?>>()
+
+    /** Avatar already remembered, if the lookup has finished. */
+    fun cached(channelId: String): String? = avatars[channelId]?.ifBlank { null }
+
+    fun isCached(channelId: String): Boolean = avatars.containsKey(channelId)
+
+    private suspend fun fetchAvatar(channelId: String): String = runCatching {
+        YouTube.youtubeChannel(channelId, params = null).getOrNull()?.avatarUrl
+    }.getOrNull().orEmpty()
+        .ifBlank {
+            // The Innertube channel page occasionally hands back no art at all;
+            // the extractor's channel page still carries it, so the credited
+            // avatar does not degrade into a letter glyph.
+            runCatching { NewPipeExtractor.fetchCommentAvatar(channelId) }
+                .getOrNull()
+                .orEmpty()
+        }
 
     suspend fun avatarFor(channelId: String): String? {
-        avatars[channelId]?.let { return it.ifBlank { null } }
-        val url = runCatching {
-            YouTube.youtubeChannel(channelId, params = null).getOrNull()?.avatarUrl
-        }.getOrNull().orEmpty()
-            .ifBlank {
-                // The Innertube channel page occasionally hands back no art at all;
-                // the extractor's channel page still carries it, so the credited
-                // avatar does not degrade into a letter glyph.
-                runCatching { NewPipeExtractor.fetchCommentAvatar(channelId) }
-                    .getOrNull()
-                    .orEmpty()
-            }
-        avatars[channelId] = url
-        return url.ifBlank { null }
+        cached(channelId)?.let { return it }
+        val mine = CompletableDeferred<String?>()
+        val existing = inFlight.putIfAbsent(channelId, mine)
+        if (existing != null) return existing.await()
+        try {
+            val url = fetchAvatar(channelId)
+            avatars[channelId] = url
+            val result = url.ifBlank { null }
+            mine.complete(result)
+            return result
+        } catch (e: CancellationException) {
+            mine.complete(null)
+            throw e
+        } finally {
+            inFlight.remove(channelId, mine)
+        }
     }
 }
 
@@ -78,8 +106,10 @@ fun CreditedChannelAvatar(
     modifier: Modifier = Modifier,
 ) {
     val channelId = channel.id
+    // An avatar already prefetched shows on the first frame instead of a letter that swaps later.
+    val cachedUrl = channelId?.let { ChannelAvatarStore.cached(it) }
     val url by produceState<String?>(
-        initialValue = thumbnailUrl ?: channel.avatarUrl,
+        initialValue = thumbnailUrl ?: channel.avatarUrl ?: cachedUrl,
         key1 = channelId,
         key2 = thumbnailUrl,
         key3 = channel.avatarUrl,
@@ -224,3 +254,26 @@ internal fun String.hasCollaborationByline(): Boolean {
         normalized.contains(" feat. ") ||
         normalized.contains(" ft. ")
 }
+
+/**
+ * Warms the avatar cache for channels whose cards are about to be drawn.
+ *
+ * Card data often carries no channel image, so the avatar comes from a channel-page
+ * lookup that takes a moment. Starting those lookups before the rows scroll in keeps
+ * the round avatars from popping in one by one. A small gate limits how many run at once.
+ */
+fun prefetchChannelAvatars(channelIds: List<String>, scope: CoroutineScope) {
+    val missing = channelIds.asSequence()
+        .map { it.trim() }
+        .filter { it.isNotBlank() && !ChannelAvatarStore.isCached(it) }
+        .distinct()
+        .toList()
+    if (missing.isEmpty()) return
+    scope.launch {
+        val gate = Semaphore(4)
+        missing.map { id ->
+            async { gate.withPermit { ChannelAvatarStore.avatarFor(id) } }
+        }.awaitAll()
+    }
+}
+
