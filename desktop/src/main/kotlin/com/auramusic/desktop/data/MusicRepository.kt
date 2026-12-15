@@ -55,6 +55,15 @@ class MusicRepository {
             }
         }
 
+    /** Full home page: chips, sections and a continuation token for more sections. */
+    suspend fun getHomePage(
+        params: String? = null,
+        continuation: String? = null,
+    ): Result<HomePage> =
+        withContext(Dispatchers.IO) {
+            runCatching { YouTube.home(continuation = continuation, params = params).getOrThrow() }
+        }
+
     /** Radio-style recommendations for [songId] — the "Similar to" row. */
     suspend fun getSimilarSongs(songId: String): Result<List<SongItem>> =
         withContext(Dispatchers.IO) {

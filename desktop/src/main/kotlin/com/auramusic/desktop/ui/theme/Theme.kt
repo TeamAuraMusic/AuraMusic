@@ -16,12 +16,12 @@ import com.materialkolor.rememberDynamicColorScheme
 val AuraPurple      = Color(0xFF8B5CF6)
 val AuraPurpleLight = Color(0xFFC4B5FD)
 val AuraPurpleDark  = Color(0xFF5B21B6)
-val AuraDeepBlack   = Color(0xFF0B0B12)
-val AuraSurface     = Color(0xFF121220)
-val AuraSurface2    = Color(0xFF1C1C2E)
-val AuraSurface3    = Color(0xFF262640)
-val AuraOnSurface   = Color(0xFFEDEDF7)
-val AuraSubtle      = Color(0xFF9A9AB8)
+val AuraDeepBlack   = Color(0xFF08070D)
+val AuraSurface     = Color(0xFF12101A)
+val AuraSurface2    = Color(0xFF1A1726)
+val AuraSurface3    = Color(0xFF231F31)
+val AuraOnSurface   = Color(0xFFF1F0F4)
+val AuraSubtle      = Color(0xFFA7A5B1)
 val AuraError       = Color(0xFFF87171)
 val AuraGreen       = Color(0xFF4ADE80)
 
@@ -41,6 +41,8 @@ val DarkColorScheme = darkColorScheme(
     surfaceVariant     = AuraSurface2,
     onSurfaceVariant   = AuraSubtle,
     surfaceContainer   = AuraSurface2,
+    surfaceContainerLow = Color(0xFF100E17),
+    surfaceContainerLowest = Color(0xFF0B0A11),
     surfaceContainerHigh = AuraSurface3,
     error              = AuraError,
     onError            = Color(0xFF2A0A0A),

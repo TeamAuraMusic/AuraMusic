@@ -1,11 +1,14 @@
 package com.auramusic.desktop.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
@@ -18,6 +21,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.auramusic.desktop.AppState
@@ -58,10 +62,10 @@ fun LibraryScreen(appState: AppState, modifier: Modifier = Modifier) {
 
     Column(modifier = modifier.fillMaxSize()) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 22.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Library", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+            Text("Library", style = MaterialTheme.typography.headlineMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), modifier = Modifier.weight(1f))
             if (account.isSignedIn) {
                 Text(
                     account.name.ifBlank { "Signed in" },
@@ -78,7 +82,7 @@ fun LibraryScreen(appState: AppState, modifier: Modifier = Modifier) {
                 }
             }
             if (selectedTab == LibraryTab.PLAYLISTS) {
-                FilledTonalButton(onClick = { showCreateDialog = true }) {
+                FilledTonalButton(onClick = { showCreateDialog = true }, shape = CircleShape) {
                     Icon(Icons.Filled.Add, null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("New playlist")
@@ -86,24 +90,28 @@ fun LibraryScreen(appState: AppState, modifier: Modifier = Modifier) {
             }
         }
 
-        PrimaryScrollableTabRow(
-            selectedTabIndex = selectedTab.ordinal,
-            modifier = Modifier.fillMaxWidth(),
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            LibraryTab.entries.forEach { tab ->
-                Tab(
+            items(LibraryTab.entries) { tab ->
+                val count = when (tab) {
+                    LibraryTab.LIKED_SONGS -> likedSongs.size
+                    LibraryTab.PLAYLISTS   -> playlists.size
+                    LibraryTab.ALBUMS      -> albums.size
+                    LibraryTab.ARTISTS     -> artists.size
+                    LibraryTab.DOWNLOADS   -> downloads.size
+                }
+                FilterChip(
                     selected = selectedTab == tab,
-                    onClick  = { selectedTab = tab },
-                    text     = {
-                        val count = when (tab) {
-                            LibraryTab.LIKED_SONGS -> likedSongs.size
-                            LibraryTab.PLAYLISTS   -> playlists.size
-                            LibraryTab.ALBUMS      -> albums.size
-                            LibraryTab.ARTISTS     -> artists.size
-                            LibraryTab.DOWNLOADS   -> downloads.size
-                        }
-                        Text("${tab.label} ($count)")
-                    },
+                    onClick = { selectedTab = tab },
+                    label = { Text("${tab.label} (${count})") },
+                    shape = CircleShape,
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ),
                 )
             }
         }
@@ -201,7 +209,7 @@ private fun LikedSongsTab(
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
     ) {
         itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
             SongRow(
@@ -299,8 +307,11 @@ private fun PlaylistRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(bottom = 6.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -350,8 +361,8 @@ private fun AlbumGridTab(albums: List<AlbumItem>, onOpen: (AlbumItem) -> Unit) {
                         modifier = Modifier.width(140.dp).clickable { onOpen(album) },
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Card(onClick = { onOpen(album) }, modifier = Modifier.size(140.dp)) {
-                            ArtworkImage(album.thumbnail, album.title, Modifier.fillMaxSize(), cornerRadius = 8)
+                        Card(onClick = { onOpen(album) }, modifier = Modifier.size(140.dp), shape = RoundedCornerShape(16.dp)) {
+                            ArtworkImage(album.thumbnail, album.title, Modifier.fillMaxSize(), cornerRadius = 16)
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(album.title, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)

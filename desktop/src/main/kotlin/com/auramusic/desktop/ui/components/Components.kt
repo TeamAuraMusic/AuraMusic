@@ -3,6 +3,7 @@ package com.auramusic.desktop.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -12,6 +13,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.*
@@ -21,14 +24,25 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.auramusic.desktop.domain.PlayerState
 import com.auramusic.desktop.domain.RepeatMode
 import com.auramusic.desktop.navigation.Screen
@@ -109,8 +123,11 @@ fun SongRow(
     val interactionSource = remember { MutableInteractionSource() }
     val hovered by interactionSource.collectIsHoveredAsState()
     val bgColor by animateColorAsState(
-        targetValue = if (hovered) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                      else Color.Transparent,
+        targetValue = when {
+            isPlaying -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+            hovered -> MaterialTheme.colorScheme.surfaceContainerHighest
+            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+        },
         animationSpec = tween(150),
         label = "songRowBg",
     )
@@ -118,11 +135,13 @@ fun SongRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(bgColor, RoundedCornerShape(8.dp))
+            .padding(bottom = 6.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(bgColor, RoundedCornerShape(16.dp))
             .hoverable(interactionSource)
             .clickable(onClick = onPlay)
             .pointerHoverIcon(PointerIcon.Hand)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -285,9 +304,12 @@ private fun GenericItemRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .padding(bottom = 6.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .pointerHoverIcon(PointerIcon.Hand)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -315,117 +337,200 @@ private fun GenericItemRow(
 @Composable
 fun MiniPlayerBar(
     state: PlayerState,
+    isLiked: Boolean = false,
+    onToggleLike: () -> Unit = {},
     onTogglePause: () -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
     onSeek: (Float) -> Unit,
     onOpenNowPlaying: () -> Unit,
     onToggleQueue: () -> Unit,
+    onShuffle: () -> Unit = {},
+    onRepeat: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (!state.hasTrack && !state.isLoading) return
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        tonalElevation = 8.dp,
-        shadowElevation = 8.dp,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        tonalElevation = 0.dp,
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            // Seek bar
-            Slider(
-                value = state.progress,
-                onValueChange = onSeek,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(16.dp)
-                    .padding(horizontal = 0.dp),
-                colors = SliderDefaults.colors(
-                    thumbColor = MaterialTheme.colorScheme.primary,
-                    activeTrackColor = MaterialTheme.colorScheme.primary,
-                    inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-                ),
-            )
+        Column(modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            // Thin full-width seek bar with the times at both ends.
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = formatDuration(state.position),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Slider(
+                    value = state.progress,
+                    onValueChange = onSeek,
+                    modifier = Modifier.weight(1f).height(18.dp),
+                    colors = SliderDefaults.colors(
+                        thumbColor = MaterialTheme.colorScheme.primary,
+                        activeTrackColor = MaterialTheme.colorScheme.primary,
+                        inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    ),
+                )
+                Text(
+                    text = formatDuration(state.duration),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Artwork + title
+                // Artwork + title + like
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .clickable(onClick = onOpenNowPlaying),
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClick = onOpenNowPlaying)
+                        .padding(end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     ArtworkImage(
                         url = state.currentItem?.song?.thumbnail,
                         contentDescription = state.currentItem?.song?.title,
-                        modifier = Modifier.size(40.dp),
-                        cornerRadius = 6,
+                        modifier = Modifier.size(52.dp),
+                        cornerRadius = 12,
                     )
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = state.currentItem?.song?.title ?: if (state.isLoading) "Loading…" else "",
-                            style = MaterialTheme.typography.titleSmall,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = state.currentItem?.song?.artists?.joinToString(", ") { it.name } ?: "",
                             style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
-
-                // Transport controls
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = onSkipPrevious) {
-                        Icon(Icons.Filled.SkipPrevious, "Previous", modifier = Modifier.size(24.dp))
-                    }
-                    FilledIconButton(
-                        onClick = onTogglePause,
-                        modifier = Modifier.size(40.dp),
+                if (state.hasTrack) {
+                    FilledTonalIconButton(
+                        onClick = onToggleLike,
+                        modifier = Modifier.size(36.dp),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = if (isLiked) MaterialTheme.colorScheme.primary
+                                             else MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = if (isLiked) MaterialTheme.colorScheme.onPrimary
+                                           else MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
                     ) {
-                        if (state.isLoading) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                        } else {
-                            Icon(
-                                imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                contentDescription = if (state.isPlaying) "Pause" else "Play",
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                    }
-                    IconButton(onClick = onSkipNext) {
-                        Icon(Icons.Filled.SkipNext, "Next", modifier = Modifier.size(24.dp))
+                        Icon(
+                            imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                            contentDescription = if (isLiked) "Unlike" else "Like",
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
                 }
 
-                // Time + queue button
+                // Transport controls: round skip buttons and a labelled pill.
                 Row(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.End,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = "${formatDuration(state.position.toInt())} / ${formatDuration(state.duration.toInt())}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    IconButton(onClick = onToggleQueue) {
+                    FilledTonalIconButton(onClick = onSkipPrevious, modifier = Modifier.size(44.dp)) {
+                        Icon(Icons.Filled.SkipPrevious, "Previous", modifier = Modifier.size(22.dp))
+                    }
+                    Button(
+                        onClick = onTogglePause,
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 22.dp),
+                        modifier = Modifier.height(46.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
+                    ) {
+                        if (state.isLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Icon(
+                                imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = if (state.isPlaying) "Pause" else "Play",
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
+                    }
+                    FilledTonalIconButton(onClick = onSkipNext, modifier = Modifier.size(44.dp)) {
+                        Icon(Icons.Filled.SkipNext, "Next", modifier = Modifier.size(22.dp))
+                    }
+                }
+
+                // Right side toggles.
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FilledTonalIconButton(
+                        onClick = onShuffle,
+                        modifier = Modifier.size(36.dp),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = if (state.shuffleEnabled) MaterialTheme.colorScheme.primary
+                                             else MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = if (state.shuffleEnabled) MaterialTheme.colorScheme.onPrimary
+                                           else MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                    ) {
+                        Icon(Icons.Filled.Shuffle, "Shuffle", modifier = Modifier.size(18.dp))
+                    }
+                    FilledTonalIconButton(
+                        onClick = onRepeat,
+                        modifier = Modifier.size(36.dp),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = if (state.repeatMode != RepeatMode.OFF) MaterialTheme.colorScheme.primary
+                                             else MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = if (state.repeatMode != RepeatMode.OFF) MaterialTheme.colorScheme.onPrimary
+                                           else MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                    ) {
+                        Icon(
+                            imageVector = if (state.repeatMode == RepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
+                            contentDescription = "Repeat",
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    FilledTonalIconButton(
+                        onClick = onToggleQueue,
+                        modifier = Modifier.size(36.dp),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                    ) {
                         Icon(
                             Icons.AutoMirrored.Filled.QueueMusic,
                             contentDescription = "Queue",
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }
@@ -446,6 +551,145 @@ fun MiniPlayerBar(
     }
 }
 
+// ── Top bar ───────────────────────────────────────────────────────────────────
+
+@Composable
+fun DesktopTopBar(
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    onSearchSubmit: () -> Unit,
+    canGoBack: Boolean,
+    onBack: () -> Unit,
+    onRefreshHome: () -> Unit,
+    refreshing: Boolean,
+    onOpenSettings: () -> Unit,
+    accountName: String?,
+    searchFocusRequester: FocusRequester,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth().height(66.dp).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (canGoBack) {
+                FilledTonalIconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", modifier = Modifier.size(20.dp))
+                }
+            }
+        }
+
+        // Centred pill search field.
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.9f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+            modifier = Modifier.widthIn(min = 240.dp, max = 440.dp).fillMaxWidth(0.46f).height(42.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxSize().padding(start = 14.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Filled.Search,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                BasicTextField(
+                    value = searchQuery,
+                    onValueChange = onSearchQueryChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                        color = MaterialTheme.colorScheme.onSurface,
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(searchFocusRequester)
+                        .onPreviewKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyUp && event.key == Key.Enter) {
+                                onSearchSubmit()
+                                true
+                            } else {
+                                false
+                            }
+                        },
+                    decorationBox = { inner ->
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (searchQuery.isEmpty()) {
+                                Text(
+                                    text = "Search songs, albums, artists…",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            inner()
+                        }
+                    },
+                )
+                Spacer(Modifier.width(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                ) {
+                    Text(
+                        text = "Ctrl K",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FilledTonalIconButton(onClick = onRefreshHome, modifier = Modifier.size(38.dp)) {
+                if (refreshing) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(Icons.Filled.Refresh, "Refresh home", modifier = Modifier.size(20.dp))
+                }
+            }
+            Surface(
+                onClick = onOpenSettings,
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.size(38.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    val initials = accountName
+                        ?.trim()
+                        ?.firstOrNull()
+                        ?.uppercaseChar()
+                        ?.toString()
+                    if (initials.isNullOrBlank()) {
+                        Icon(
+                            Icons.Outlined.Settings,
+                            contentDescription = "Settings",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    } else {
+                        Text(
+                            text = initials,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 // ── Sidebar navigation ────────────────────────────────────────────────────────
 
 @Composable
@@ -454,86 +698,49 @@ fun SidebarNav(
     onNavigate: (Screen) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Auto-collapse into an icon rail and expand when the pointer hovers over it.
-    val interaction = remember { MutableInteractionSource() }
-    val expanded by interaction.collectIsHoveredAsState()
-    val sidebarWidth by animateDpAsState(
-        targetValue = if (expanded) 228.dp else 64.dp,
-        animationSpec = tween(220),
-        label = "sidebarWidth",
-    )
-
     Surface(
-        modifier = modifier
-            .fillMaxHeight()
-            .width(sidebarWidth)
-            .hoverable(interaction),
-        color = MaterialTheme.colorScheme.surface,
+        modifier = modifier.fillMaxHeight().width(88.dp),
+        color = Color.Transparent,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = if (expanded) 14.dp else 10.dp, vertical = 18.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // ── Brand lockup ──────────────────────────────────────────────
-            Row(
-                modifier = Modifier.padding(horizontal = if (expanded) 6.dp else 0.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    MaterialTheme.colorScheme.primary,
-                                    MaterialTheme.colorScheme.tertiary,
-                                )
+            // Brand mark
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.primary,
+                                MaterialTheme.colorScheme.tertiary,
                             )
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Image(
-                        painter = painterResource("aura_icon_256.png"),
-                        contentDescription = "AuraMusic",
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-                if (expanded) {
-                    Spacer(Modifier.width(11.dp))
-                    Text(
-                        text = "AuraMusic",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                    )
-                }
+                        )
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    painter = painterResource("aura_icon_256.png"),
+                    contentDescription = "AuraMusic",
+                    modifier = Modifier.size(24.dp),
+                )
             }
 
-            Spacer(Modifier.height(26.dp))
+            Spacer(Modifier.height(22.dp))
 
-            // ── Destinations ─────────────────────────────────────────────
+            // Compact rail: icon above a small label.
             SidebarDestinations.forEach { screen ->
                 SidebarItem(
-                    screen     = screen,
-                    selected   = current == screen,
-                    showLabel  = expanded,
-                    onClick    = { onNavigate(screen) },
+                    screen   = screen,
+                    selected = current == screen,
+                    onClick  = { onNavigate(screen) },
                 )
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(4.dp))
             }
 
             Spacer(Modifier.weight(1f))
-
-            if (expanded) {
-                Text(
-                    text = "v1.0 · Desktop",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                    modifier = Modifier.padding(start = 8.dp, bottom = 4.dp),
-                )
-            }
         }
     }
 }
@@ -542,15 +749,14 @@ fun SidebarNav(
 private fun SidebarItem(
     screen: Screen,
     selected: Boolean,
-    showLabel: Boolean,
     onClick: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val bg by animateColorAsState(
+    val pillColor by animateColorAsState(
         targetValue = when {
-            selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-            hovered  -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
+            selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+            hovered  -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
             else     -> Color.Transparent
         },
         animationSpec = tween(150),
@@ -559,32 +765,41 @@ private fun SidebarItem(
     val contentColor = if (selected) MaterialTheme.colorScheme.primary
                        else MaterialTheme.colorScheme.onSurfaceVariant
 
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(bg)
+            .clip(RoundedCornerShape(16.dp))
             .hoverable(interaction)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(
-            imageVector = screenIcon(screen, selected),
-            contentDescription = screen.label,
-            tint = contentColor,
-            modifier = Modifier.size(20.dp),
-        )
-        if (showLabel) {
-            Spacer(Modifier.width(12.dp))
-            Text(
-                text = screen.label,
-                style = MaterialTheme.typography.titleSmall,
-                color = if (selected) MaterialTheme.colorScheme.onSurface
-                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f),
-                maxLines = 1,
+        Box(
+            modifier = Modifier
+                .width(52.dp)
+                .height(34.dp)
+                .clip(CircleShape)
+                .background(pillColor),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = screenIcon(screen, selected),
+                contentDescription = screen.label,
+                tint = contentColor,
+                modifier = Modifier.size(21.dp),
             )
         }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = screen.label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                fontSize = 10.5.sp,
+            ),
+            color = if (selected) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
     }
 }
 

@@ -35,39 +35,14 @@ fun SearchScreen(appState: AppState, modifier: Modifier = Modifier) {
     val playerState by appState.player.playerState.collectAsState()
     val likedIds   by appState.likedSongIds.collectAsState()
 
-    Column(modifier = modifier.fillMaxSize().padding(horizontal = 24.dp)) {
-        Spacer(Modifier.height(20.dp))
+    Column(modifier = modifier.fillMaxSize().padding(horizontal = 28.dp)) {
+        Spacer(Modifier.height(24.dp))
 
-        // Search bar
-        OutlinedTextField(
-            value = query,
-            onValueChange = appState::onSearchQueryChange,
-            modifier = Modifier
-                .fillMaxWidth()
-                .onKeyEvent { event ->
-                    if (event.type == KeyEventType.KeyUp && event.key == Key.Enter) {
-                        appState.search()
-                        true
-                    } else false
-                },
-            placeholder = { Text("Search songs, albums, artists…") },
-            leadingIcon = {
-                Icon(Icons.Filled.Search, contentDescription = null)
-            },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = {
-                        appState.onSearchQueryChange("")
-                    }) {
-                        Icon(Icons.Filled.Clear, "Clear")
-                    }
-                }
-            },
-            singleLine = true,
-            shape = MaterialTheme.shapes.large,
+        Text(
+            "Search",
+            style = MaterialTheme.typography.headlineMedium,
+            modifier = Modifier.padding(top = 24.dp, bottom = 14.dp),
         )
-
-        Spacer(Modifier.height(12.dp))
 
         // Filter chips
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -76,6 +51,12 @@ fun SearchScreen(appState: AppState, modifier: Modifier = Modifier) {
                     selected = filter == f,
                     onClick = { appState.setSearchFilter(f) },
                     label = { Text(f.label) },
+                    shape = androidx.compose.foundation.shape.CircleShape,
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ),
                 )
             }
         }
@@ -165,12 +146,6 @@ fun SearchScreen(appState: AppState, modifier: Modifier = Modifier) {
                             else            -> Unit
                         }
                     },
-                    )
-                }
-                if (idx < results.lastIndex) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 8.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                     )
                 }
             }

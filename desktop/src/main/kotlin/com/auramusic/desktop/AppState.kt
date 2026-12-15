@@ -202,6 +202,28 @@ class AppState {
     private val _communityPlaylists = MutableStateFlow<List<PlaylistItem>>(emptyList())
     val communityPlaylists: StateFlow<List<PlaylistItem>> = _communityPlaylists.asStateFlow()
 
+    private val _homeChips = MutableStateFlow<List<HomePage.Chip>>(emptyList())
+    val homeChips: StateFlow<List<HomePage.Chip>> = _homeChips.asStateFlow()
+
+    private val _selectedHomeChip = MutableStateFlow<HomePage.Chip?>(null)
+    val selectedHomeChip: StateFlow<HomePage.Chip?> = _selectedHomeChip.asStateFlow()
+
+    private val _homeLoadingMore = MutableStateFlow(false)
+    val homeLoadingMore: StateFlow<Boolean> = _homeLoadingMore.asStateFlow()
+
+    private var homeContinuation: String? = null
+    private var previousHomeSections: List<HomePage.Section>? = null
+
+    /** Moods and genres shown at the bottom of the home feed, like mobile. */
+    private val _homeMoods = MutableStateFlow<List<MoodTile>>(emptyList())
+    val homeMoods: StateFlow<List<MoodTile>> = _homeMoods.asStateFlow()
+
+    private val _homePodcasts = MutableStateFlow<List<YTItem>>(emptyList())
+    val homePodcasts: StateFlow<List<YTItem>> = _homePodcasts.asStateFlow()
+
+    private val _homeMixes = MutableStateFlow<List<YTItem>>(emptyList())
+    val homeMixes: StateFlow<List<YTItem>> = _homeMixes.asStateFlow()
+
     /** YouTube's own quick picks, used to pad the personalised rows. */
     private var ytQuickPicks: List<SongItem> = emptyList()
 
@@ -215,8 +237,15 @@ class AppState {
         _homeLoading.value = true
         _homeError.value = null
         scope.launch {
-            music.getHomeSections()
-                .onSuccess { _homeSections.value = it }
+            val hideVideos = _settings.value.hideVideoSongs
+            music.getHomePage()
+                .onSuccess { page ->
+                    _homeChips.value = page.chips.orEmpty()
+                    _selectedHomeChip.value = null
+                    previousHomeSections = null
+                    _homeSections.value = page.filterVideoSongs(hideVideos).sections
+                    homeContinuation = page.continuation
+                }
                 .onFailure {
                     _homeError.value = "Could not load home: ${it.message}"
                 }
@@ -227,9 +256,70 @@ class AppState {
                 .take(20)
             rebuildPersonalized(feedQuickPicks)
             maybeLoadSimilar(force = true)
+
+            // Extra home rows from Explore: podcasts, mixes and moods, like mobile.
+            val moods = async { discoveryRepo.moods().getOrDefault(emptyList()) }
+            val podcasts = async { discoveryRepo.podcasts().getOrDefault(emptyList()) }
+            val mixes = async { discoveryRepo.mixes(hideVideos).getOrDefault(emptyList()) }
+            _homeMoods.value = moods.await()
+            _homePodcasts.value = podcasts.await()
+                .flatMap { it.items }
+                .distinctBy { it.id }
+                .take(10)
+            _homeMixes.value = mixes.await()
+                .flatMap { it.items }
+                .distinctBy { it.id }
+                .take(10)
+
             loadCommunityPlaylists()
             _homeLoading.value = false
         }
+    }
+
+    /** Append the next page of the YouTube home feed. */
+    fun loadMoreHome() {
+        val continuation = homeContinuation ?: return
+        if (_homeLoadingMore.value) return
+        _homeLoadingMore.value = true
+        scope.launch {
+            val hideVideos = _settings.value.hideVideoSongs
+            music.getHomePage(continuation = continuation)
+                .onSuccess { page ->
+                    val existingTitles = _homeSections.value.map { it.title }.toSet()
+                    val newSections = page.filterVideoSongs(hideVideos)
+                        .sections
+                        .filter { it.title !in existingTitles }
+                    _homeSections.value = _homeSections.value + newSections
+                    homeContinuation = page.continuation
+                }
+            _homeLoadingMore.value = false
+        }
+    }
+
+    /** Select a home chip (mood filter). Tapping the same chip returns to the default feed. */
+    fun selectHomeChip(chip: HomePage.Chip) {
+        val current = _selectedHomeChip.value
+        if (current != null && current.title == chip.title) {
+            previousHomeSections?.let { _homeSections.value = it }
+            previousHomeSections = null
+            _selectedHomeChip.value = null
+            return
+        }
+        if (current == null) previousHomeSections = _homeSections.value
+        scope.launch {
+            val hideVideos = _settings.value.hideVideoSongs
+            music.getHomePage(params = chip.endpoint?.params)
+                .onSuccess { page ->
+                    _homeSections.value = page.filterVideoSongs(hideVideos).sections
+                    homeContinuation = page.continuation
+                    _selectedHomeChip.value = chip
+                }
+        }
+    }
+
+    fun resetHomeFilters() {
+        val current = _selectedHomeChip.value ?: return
+        if (current.title.isNotEmpty()) selectHomeChip(current)
     }
 
     /** Recomputes the history-based rows without re-fetching the YouTube feed. */

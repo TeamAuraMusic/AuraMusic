@@ -161,7 +161,7 @@ inline fun ListItem(
         isActive && isSelected == true -> MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
         isActive -> MaterialTheme.colorScheme.secondaryContainer
         isSelected == true -> MaterialTheme.colorScheme.inversePrimary.copy(alpha = 0.4f)
-        else -> Color.Transparent
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
     }
 
     val backgroundAlpha by animateFloatAsState(
@@ -179,10 +179,11 @@ inline fun ListItem(
             // fit whatever it is given; the thumbnail stays its own size either way.
             .heightIn(min = ListItemHeight)
             .padding(horizontal = 8.dp)
-            .clip(RoundedCornerShape(12.dp)) // Increased corner radius for modern look
+            .padding(bottom = 6.dp)
+            .clip(RoundedCornerShape(16.dp))
             .background(
                 color = backgroundColor.copy(alpha = backgroundAlpha),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(16.dp)
             )
     ) {
         Box(
