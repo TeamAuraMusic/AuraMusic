@@ -29,8 +29,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import javax.inject.Inject
 
-private const val MAX_LYRICS_FETCH_MS = 25_000L
-private const val PER_PROVIDER_TIMEOUT_MS = 8_000L
+private const val MAX_LYRICS_FETCH_MS = 30_000L
 private const val PROVIDER_NONE = "Unknown"
 
 class LyricsHelper
@@ -91,7 +90,7 @@ constructor(
             for (provider in enabledProviders) {
                 Timber.tag(TAG).d("Trying provider: ${provider.name}")
                 val providerResult = try {
-                    withTimeoutOrNull(PER_PROVIDER_TIMEOUT_MS) {
+                    withTimeoutOrNull(provider.timeoutMs) {
                         provider.getLyrics(
                             mediaMetadata.id,
                             cleanedTitle,

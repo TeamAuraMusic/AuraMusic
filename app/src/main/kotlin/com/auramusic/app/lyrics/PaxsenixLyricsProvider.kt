@@ -10,6 +10,9 @@ import timber.log.Timber
 object PaxsenixLyricsProvider : LyricsProvider {
     override val name = "Paxsenix"
 
+    // Apple search plus the lyrics download need more than the shared 8s limit.
+    override val timeoutMs: Long = 18_000L
+
     override fun isEnabled(context: Context): Boolean =
         context.dataStore[EnablePaxsenixKey] ?: true
 

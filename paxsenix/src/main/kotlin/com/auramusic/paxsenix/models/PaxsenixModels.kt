@@ -26,6 +26,7 @@ data class LyricsResponse(
     val elrcMultiPerson: String? = null,
     val ttmlContent: String? = null,
     val plain: String? = null,
+    val lrc: String? = null,
 )
 
 @Serializable

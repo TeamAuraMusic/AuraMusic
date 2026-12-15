@@ -116,12 +116,13 @@ object Paxsenix {
 
         var bestLyrics: String? = null
         var bestQuality = 0
-        for ((result, _) in allResults.take(10)) {
+        for ((result, _) in allResults.take(4)) {
             val lrc = fetchLyricsForTrack(result.id).getOrNull() ?: continue
             if (lrc.isEmpty()) continue
             val quality = getQuality(lrc)
             if (quality > bestQuality) { bestQuality = quality; bestLyrics = lrc }
-            if (bestQuality == 3) break
+            // Timed lyrics are good enough. Stop here and save time.
+            if (bestQuality >= 2) break
         }
         bestLyrics?.let { return Result.success(it) }
         return Result.failure(IllegalStateException("No lyrics available from Paxsenix"))
@@ -172,20 +173,24 @@ object Paxsenix {
     }
 
     private fun scoreAndFilter(results: List<SearchResult>, title: String, artist: String, duration: Int): List<Pair<SearchResult, Double>> {
-        val durationMs = duration * 1000
+        // Both values are in seconds. SearchResult.duration comes from
+        // durationInMillis / 1000, and the caller passes seconds too.
+        val durationSec = duration
         val cleanupRegex = Regex("""\s*\(.*?\)|\s*\[.*?\]""")
         val cleanedTitle = title.replace(cleanupRegex, "").lowercase().trim()
         val cleanedArtist = cleanArtist(artist).lowercase()
 
         return results.map { result ->
             var score = 0.0
-            result.duration?.let { d ->
-                val diff = abs(d - durationMs)
-                when {
-                    diff <= 2000 -> score += 100
-                    diff <= 5000 -> score += 50
-                    diff <= 10000 -> score += 10
-                    else -> score -= 50
+            if (durationSec > 0) {
+                result.duration?.let { d ->
+                    val diff = abs(d - durationSec)
+                    when {
+                        diff <= 2 -> score += 100
+                        diff <= 5 -> score += 50
+                        diff <= 10 -> score += 10
+                        else -> score -= 50
+                    }
                 }
             }
             val resultTitle = result.trackName.replace(cleanupRegex, "").lowercase().trim()
@@ -204,25 +209,31 @@ object Paxsenix {
 
     private suspend fun fetchLyricsForTrack(id: String): Result<String> = runCatching {
         val response = httpClient.get("/apple-music/lyrics") { parameter("id", id) }.body<LyricsResponse>()
-        // Try TTML first, then ELRC, then plain
+        // Prefer the ready-made timed lyrics. They are small and fast.
+        if (!response.lrc.isNullOrBlank()) return@runCatching response.lrc
+        // Next, build timed lyrics from the word-by-word array.
+        if (response.content.isNotEmpty()) {
+            val built = buildString {
+                response.content.forEach { line ->
+                    val timeMs = line.timestamp ?: return@forEach
+                    val min = timeMs / 1000 / 60; val sec = (timeMs / 1000) % 60; val cs = (timeMs % 1000) / 10
+                    val text = line.text.joinToString(" ") { it.text }
+                    if (text.isNotBlank()) appendLine(String.format("[%02d:%02d.%02d]%s", min, sec, cs, text))
+                }
+            }
+            if (built.isNotBlank()) return@runCatching built
+        }
         if (!response.ttmlContent.isNullOrBlank()) return@runCatching response.ttmlContent
         if (!response.elrcMultiPerson.isNullOrBlank()) return@runCatching response.elrcMultiPerson
         if (!response.elrc.isNullOrBlank()) return@runCatching response.elrc
         if (!response.plain.isNullOrBlank()) return@runCatching response.plain
-        if (response.content.isEmpty()) throw IllegalStateException("No lyrics found")
-        // Build LRC from content array
-        buildString {
-            response.content.forEach { line ->
-                val timeMs = line.timestamp ?: return@forEach
-                val min = timeMs / 1000 / 60; val sec = (timeMs / 1000) % 60; val cs = (timeMs % 1000) / 10
-                val text = line.text.joinToString(" ") { it.text }
-                if (text.isNotBlank()) appendLine(String.format("[%02d:%02d.%02d]%s", min, sec, cs, text))
-            }
-        }.ifBlank { throw IllegalStateException("No lyrics content") }
+        throw IllegalStateException("No lyrics found")
     }
 
     private class AppleTokenManager(private val httpClient: HttpClient) {
         private var cachedToken: String? = null
+        private var cachedTokens: List<String> = emptyList()
+        private var tokenIndex = 0
         private val mutex = Mutex()
 
         suspend fun getToken(): String = mutex.withLock {
@@ -231,12 +242,26 @@ object Paxsenix {
             val jsUrl = Regex("""/assets/index~[^/]+\.js""").find(mainPage)?.value
                 ?: throw Exception("Could not find index JS URL")
             val jsBody = httpClient.get("https://beta.music.apple.com$jsUrl").bodyAsText()
-            val token = Regex("""eyJ[A-Za-z0-9\-_=]+\.[A-Za-z0-9\-_=]+\.[A-Za-z0-9\-_=]+""")
-                .find(jsBody)?.value ?: throw Exception("Could not find token")
+            val tokens = Regex("""eyJ[A-Za-z0-9\-_=]+\.[A-Za-z0-9\-_=]+\.[A-Za-z0-9\-_=]+""")
+                .findAll(jsBody).map { it.value }.distinct().toList().ifEmpty { throw Exception("Could not find token") }
+            cachedTokens = tokens
+            tokenIndex = 0
+            val token = tokens.first()
             cachedToken = token
             token
         }
 
-        fun clearToken() { cachedToken = null }
+        fun clearToken() {
+            // The first token in the page file can be stale while a later
+            // one still works. Move on to the next token we found.
+            if (tokenIndex + 1 < cachedTokens.size) {
+                tokenIndex++
+                cachedToken = cachedTokens[tokenIndex]
+            } else {
+                cachedToken = null
+                cachedTokens = emptyList()
+                tokenIndex = 0
+            }
+        }
     }
 }

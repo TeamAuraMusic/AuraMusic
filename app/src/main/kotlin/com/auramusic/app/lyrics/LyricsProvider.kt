@@ -12,6 +12,9 @@ interface LyricsProvider {
 
     fun isEnabled(context: Context): Boolean
 
+    /** Max time this provider may take. Slow providers can ask for more. */
+    val timeoutMs: Long get() = 8_000L
+
     suspend fun getLyrics(
         id: String,
         title: String,
