@@ -60,16 +60,16 @@ fun SpeedDialGridItem(
                 onClick = onClick,
                 onLongClick = onLongClick
             ),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (isActive) {
                 MaterialTheme.colorScheme.primaryContainer
             } else {
-                MaterialTheme.colorScheme.surfaceVariant
+                MaterialTheme.colorScheme.surfaceContainerHigh
             }
         ),
         elevation = CardDefaults.cardElevation(
-            defaultElevation = if (isActive) 8.dp else 2.dp
+            defaultElevation = 0.dp
         )
     ) {
         Box(
@@ -82,7 +82,7 @@ fun SpeedDialGridItem(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(if (isArtist) CircleShape else RoundedCornerShape(12.dp))
+                    .clip(if (isArtist) CircleShape else RoundedCornerShape(24.dp))
             )
 
             // Active indicator - shows playing animation or pause icon
@@ -93,7 +93,7 @@ fun SpeedDialGridItem(
                         .fillMaxSize()
                         .background(
                             Color.Black.copy(alpha = 0.5f),
-                            if (isArtist) CircleShape else RoundedCornerShape(12.dp)
+                            if (isArtist) CircleShape else RoundedCornerShape(24.dp)
                         )
                 ) {
                     if (isPlaying) {

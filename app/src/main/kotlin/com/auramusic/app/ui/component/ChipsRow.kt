@@ -84,16 +84,21 @@ fun <E> ChipsRow(
                     label = {
                         Text(
                             text = label,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = if (currentValue == value) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
                             fontWeight = FontWeight.SemiBold
                         )
                     },
                     selected = currentValue == value,
                     colors = FilterChipDefaults.filterChipColors(
                         containerColor = containerColor,
+                        selectedContainerColor = MaterialTheme.colorScheme.primary,
                     ),
                     onClick = { onValueUpdate(value) },
-                    shape = RoundedCornerShape(16.dp),
+                    shape = androidx.compose.foundation.shape.CircleShape,
                     border = null
                 )
             }
