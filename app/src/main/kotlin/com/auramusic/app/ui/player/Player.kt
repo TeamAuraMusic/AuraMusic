@@ -368,7 +368,8 @@ fun BottomSheetPlayer(
 
     LaunchedEffect(mediaMetadata?.id, playerBackground) {
         if (playerBackground == PlayerBackgroundStyle.GRADIENT ||
-            playerBackground == PlayerBackgroundStyle.ANIMATED_GRADIENT) {
+            playerBackground == PlayerBackgroundStyle.ANIMATED_GRADIENT ||
+            playerBackground == PlayerBackgroundStyle.DEFAULT) {
             val currentMetadata = mediaMetadata
             if (currentMetadata != null && currentMetadata.thumbnailUrl != null) {
                 val cachedColors = gradientColorsCache[currentMetadata.id]
@@ -850,7 +851,25 @@ fun BottomSheetPlayer(
                             }
                         }
                         else -> {
-                            PlayerBackgroundStyle.DEFAULT
+                            // Aura glow: a wash of the album art's colour that fades into the surface.
+                            val glowTarget = gradientColors.firstOrNull() ?: MaterialTheme.colorScheme.primary
+                            val glowColor by animateColorAsState(
+                                targetValue = glowTarget,
+                                animationSpec = tween(durationMillis = 700),
+                                label = "auraGlow",
+                            )
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            colorStops = arrayOf(
+                                                0f to glowColor.copy(alpha = 0.38f),
+                                                0.6f to Color.Transparent,
+                                            ),
+                                        ),
+                                    ),
+                            )
                         }
                     }
                 }
@@ -932,8 +951,8 @@ fun BottomSheetPlayer(
                     ) { title ->
                         Text(
                             text = title,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.ExtraBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             color = TextBackgroundColor,
@@ -1499,12 +1518,18 @@ fun BottomSheetPlayer(
                 Column {
                     if (useNewPlayerDesign) {
                         Row(
-                            horizontalArrangement = Arrangement.Center,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = PlayerHorizontalPadding)
                         ) {
+                            // The play button morphs between a circle (playing) and a rounded square (paused).
+                            val playShapeRadius by animateDpAsState(
+                                targetValue = if (effectiveIsPlaying) 44.dp else 28.dp,
+                                animationSpec = tween(durationMillis = 220),
+                                label = "playShapeRadius",
+                            )
                             val backInteractionSource = remember { MutableInteractionSource() }
                             val nextInteractionSource = remember { MutableInteractionSource() }
                             val playPauseInteractionSource = remember { MutableInteractionSource() }
@@ -1543,15 +1568,13 @@ fun BottomSheetPlayer(
                             FilledIconButton(
                                 onClick = playerConnection::seekToPrevious,
                                 enabled = canSkipPrevious && !isListenTogetherGuest,
-                                shape = RoundedCornerShape(50),
+                                shape = CircleShape,
                                 interactionSource = backInteractionSource,
                                 colors = IconButtonDefaults.filledIconButtonColors(
                                     containerColor = sideButtonContainerColor,
                                     contentColor = sideButtonContentColor,
                                 ),
-                                modifier = Modifier
-                                    .height(68.dp)
-                                    .weight(backButtonWeight)
+                                modifier = Modifier.size(60.dp)
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.skip_previous),
@@ -1581,15 +1604,13 @@ fun BottomSheetPlayer(
                                         playerConnection.togglePlayPause()
                                     }
                                 },
-                                shape = RoundedCornerShape(50),
+                                shape = RoundedCornerShape(playShapeRadius),
                                 interactionSource = playPauseInteractionSource,
                                 colors = IconButtonDefaults.filledIconButtonColors(
                                     containerColor = textButtonColor,
                                     contentColor = iconButtonColor,
                                 ),
-                                modifier = Modifier
-                                    .height(68.dp)
-                                    .weight(playPauseWeight)
+                                modifier = Modifier.size(88.dp)
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -1608,16 +1629,7 @@ fun BottomSheetPlayer(
                                         } else {
                                             if (effectiveIsPlaying) stringResource(R.string.pause) else stringResource(R.string.play)
                                         },
-                                        modifier = Modifier.size(32.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = if (isListenTogetherGuest) {
-                                            if (isMuted) stringResource(R.string.unmute) else stringResource(R.string.mute)
-                                        } else {
-                                            if (effectiveIsPlaying) stringResource(R.string.pause) else stringResource(R.string.play)
-                                        },
-                                        style = MaterialTheme.typography.titleMedium
+                                        modifier = Modifier.size(40.dp)
                                     )
                                 }
                             }
@@ -1627,16 +1639,13 @@ fun BottomSheetPlayer(
                             FilledIconButton(
                                 onClick = playerConnection::seekToNext,
                                 enabled = canSkipNext && !isListenTogetherGuest,
-                                shape = RoundedCornerShape(50),
+                                shape = CircleShape,
                                 interactionSource = nextInteractionSource,
                                 colors = IconButtonDefaults.filledIconButtonColors(
                                     containerColor = sideButtonContainerColor,
                                     contentColor = sideButtonContentColor,
                                 ),
-                                modifier = Modifier
-                                    .height(68.dp)
-                                    .weight(nextButtonWeight
-                                    )
+                                modifier = Modifier.size(60.dp)
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.skip_next),

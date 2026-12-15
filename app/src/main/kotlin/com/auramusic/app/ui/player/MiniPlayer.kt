@@ -253,7 +253,7 @@ private fun NewMiniPlayer(
         }
         // Pure black mode - solid black when liquid glass is off
         pureBlack && useDarkTheme -> Color.Black
-        else -> MaterialTheme.colorScheme.surfaceContainer
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
     }
     val primaryColor = MaterialTheme.colorScheme.primary
     val outlineColor = MaterialTheme.colorScheme.outline
@@ -333,7 +333,7 @@ private fun NewMiniPlayer(
                 .offset { IntOffset(offsetXAnimatable.value.roundToInt(), 0) }
                 .clip(RoundedCornerShape(miniPlayerCornerRadius.dp))
                 .background(color = backgroundColor)
-                .border(1.dp, outlineColor.copy(alpha = 0.3f), RoundedCornerShape(miniPlayerCornerRadius.dp))
+                .border(1.dp, primaryColor.copy(alpha = 0.22f), RoundedCornerShape(miniPlayerCornerRadius.dp))
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,

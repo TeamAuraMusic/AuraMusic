@@ -123,6 +123,7 @@ import com.auramusic.app.constants.SeekExtraSeconds
 import com.auramusic.app.constants.SubtitlesEnabledKey
 import com.auramusic.app.constants.SubtitleLanguageKey
 import com.auramusic.app.constants.SwipeThumbnailKey
+import com.auramusic.app.constants.PlayerArtworkCornerRadius
 import com.auramusic.app.constants.ThumbnailCornerRadius
 import com.auramusic.app.constants.VideoLyricsEnabledKey
 import com.auramusic.app.constants.VideoFitModeKey
@@ -185,7 +186,7 @@ private fun calculateThumbnailDimensions(
         itemWidth = containerWidth,
         containerSize = containerWidth,
         thumbnailSize = effectiveSize,
-        cornerRadius = cornerRadius * 2
+        cornerRadius = maxOf(cornerRadius * 2, PlayerArtworkCornerRadius)
     )
 }
 
@@ -618,6 +619,14 @@ private fun ThumbnailItem(
                     } else {
                         Modifier.size(dimensions.thumbnailSize)
                     }
+                )
+                // Floating card: soft shadow under the artwork.
+                .shadow(
+                    elevation = 18.dp,
+                    shape = RoundedCornerShape(dimensions.cornerRadius),
+                    clip = false,
+                    ambientColor = Color.Black.copy(alpha = 0.25f),
+                    spotColor = Color.Black.copy(alpha = 0.45f),
                 )
                 .clip(RoundedCornerShape(dimensions.cornerRadius))
         ) {

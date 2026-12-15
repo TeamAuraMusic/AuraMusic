@@ -35,7 +35,10 @@ val AlbumThumbnailSize = 144.dp
 
 val ThumbnailCornerRadius = 3.dp
 
-val PlayerHorizontalPadding = 32.dp
+val PlayerHorizontalPadding = 24.dp
+
+/** Corner radius of the Now Playing artwork card. */
+val PlayerArtworkCornerRadius = 28.dp
 
 val NavigationBarAnimationSpec = spring<Dp>(
     dampingRatio = Spring.DampingRatioNoBouncy,
