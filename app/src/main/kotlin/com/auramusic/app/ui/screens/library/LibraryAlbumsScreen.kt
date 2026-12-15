@@ -106,9 +106,14 @@ fun LibraryAlbumsScreen(
             FilterChip(
                 label = { Text(stringResource(R.string.albums)) },
                 selected = true,
-                colors = FilterChipDefaults.filterChipColors(containerColor = MaterialTheme.colorScheme.surface),
+                colors = FilterChipDefaults.filterChipColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                    selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
+                ),
                 onClick = onDeselect,
-                shape = RoundedCornerShape(16.dp),
+                shape = androidx.compose.foundation.shape.CircleShape,
                 leadingIcon = {
                     Icon(painter = painterResource(R.drawable.close), contentDescription = "")
                 },

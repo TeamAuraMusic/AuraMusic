@@ -5,6 +5,8 @@
 
 package com.auramusic.app.ui.component
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -81,7 +83,7 @@ fun PreferenceEntry(
             verticalArrangement = Arrangement.Center,
             modifier = Modifier.weight(1f),
         ) {
-            ProvideTextStyle(MaterialTheme.typography.titleMedium) {
+            ProvideTextStyle(MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)) {
                 title()
             }
 
@@ -341,7 +343,9 @@ fun PreferenceGroupTitle(
 ) {
     Text(
         text = title.uppercase(),
-        style = MaterialTheme.typography.labelLarge,
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 1.2.sp,
         color = MaterialTheme.colorScheme.primary,
         modifier = modifier.padding(16.dp),
     )

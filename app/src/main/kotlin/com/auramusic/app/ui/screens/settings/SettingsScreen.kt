@@ -244,7 +244,12 @@ fun SettingsScreen(
     }
 
     TopAppBar(
-        title = { Text(stringResource(R.string.settings)) },
+        title = {
+            Text(
+                text = stringResource(R.string.settings),
+                fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
+            )
+        },
         navigationIcon = {
             IconButton(
                 onClick = navController::navigateUp,
