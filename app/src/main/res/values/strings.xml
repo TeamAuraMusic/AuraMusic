@@ -116,6 +116,10 @@
     <string name="channels">Channels</string>
     <string name="search_suggestions">Suggestions</string>
     <string name="search_failed">Search failed</string>
+    <string name="search_active_filters">%1$d filters on</string>
+    <string name="search_clear_filters">Clear filters</string>
+    <string name="search_empty_hint">Try different words or fewer filters.</string>
+    <string name="search_try_recent">Try a recent search</string>
     <!-- Top bar -->
     <plurals name="n_selected">
         <item quantity="other">%d selected</item>

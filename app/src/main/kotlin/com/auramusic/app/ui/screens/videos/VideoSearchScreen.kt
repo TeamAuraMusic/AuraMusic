@@ -6,6 +6,7 @@
 package com.auramusic.app.ui.screens.videos
 
 import android.content.Context
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -71,6 +72,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -85,9 +88,11 @@ import com.auramusic.app.LocalPlayerAwareWindowInsets
 import com.auramusic.app.R
 import com.auramusic.app.constants.VideoRecentSearchesKey
 import com.auramusic.app.ui.component.ChannelAvatarStack
+import com.auramusic.app.ui.component.LocalMenuState
 import com.auramusic.app.ui.component.MarqueeTitle
 import com.auramusic.app.ui.component.ChannelPickerDialog
 import com.auramusic.app.ui.component.rememberVideoChannels
+import com.auramusic.app.ui.menu.YouTubeVideoMenu
 import com.auramusic.app.constants.VideoSearchGridViewKey
 import com.auramusic.app.utils.compactViewCount
 import com.auramusic.app.utils.dataStore
@@ -197,6 +202,11 @@ fun VideoSearchScreen(
 
     suspend fun performSearch(searchQuery: String) {
         if (searchQuery.isEmpty()) return
+        // A new search or a filter change starts from the top of the list, not from
+        // wherever the last result list was left.
+        if (lazyGridState.firstVisibleItemIndex > 0 || lazyGridState.firstVisibleItemScrollOffset > 0) {
+            lazyGridState.scrollToItem(0)
+        }
         isLoading = true
         isLoadingMore = false
         error = null
@@ -428,198 +438,271 @@ fun VideoSearchScreen(
                             coroutineScope.launch { performSearch(query) }
                         }
                     },
+                    onReset = {
+                        activeFilter = SearchFilter.All
+                        activeDuration = SearchDuration.AnyDuration
+                        activeTimeFrame = SearchTimeFrame.AnyTime
+                        activeSort = SearchSortBy.Relevance
+                        if (hasSearched && query.isNotBlank()) {
+                            coroutineScope.launch { performSearch(query) }
+                        }
+                    },
                 )
             }
 
             val showSuggestions = !hasSearched && suggestions.isNotEmpty()
             val showRecent = !hasSearched && query.isEmpty() && recentSearches.isNotEmpty()
-            when {
-                isLoading -> SearchSkeleton()
+            val searchStage = when {
+                isLoading -> "loading"
+                !hasSearched && showRecent -> "recent"
+                !hasSearched && showSuggestions -> "suggestions"
+                !hasSearched && error != null -> "pre_error"
+                hasSearched && allResults.isEmpty() && error != null -> "results_error"
+                hasSearched && allResults.isEmpty() -> "empty"
+                else -> "results"
+            }
+            // A short fade between suggestions, skeleton and results, so a search does
+            // not snap from one full-screen layout to another.
+            Crossfade(targetState = searchStage, label = "videoSearchStage") { stage ->
+                when (stage) {
+                    "loading" -> SearchSkeleton()
 
-                !hasSearched && showRecent -> {
-                    LazyColumn(modifier = Modifier.fillMaxSize()) {
-                        item(key = "recent_title") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 20.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
+                    "recent" -> {
+                        LazyColumn(modifier = Modifier.fillMaxSize()) {
+                            item(key = "recent_title") {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.recent_searches),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.clear),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.clickable {
+                                            clearRecentSearches()
+                                        }
+                                    )
+                                }
+                            }
+                            items(items = recentSearches, key = { it }) { recent ->
+                                RecentSearchRow(
+                                    query = recent,
+                                    onClick = {
+                                        query = recent
+                                        hasSearched = true
+                                        onSearchCommitted(recent)
+                                    },
+                                    onDelete = { removeRecentSearch(recent) }
+                                )
+                            }
+                        }
+                    }
+
+                    "suggestions" -> {
+                        LazyColumn(modifier = Modifier.fillMaxSize()) {
+                            item(key = "suggest_title") {
                                 Text(
-                                    text = stringResource(R.string.recent_searches),
+                                    text = stringResource(R.string.search_suggestions),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
                                 )
-                                Text(
-                                    text = stringResource(R.string.clear),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.clickable {
-                                        clearRecentSearches()
+                            }
+                            items(items = suggestions, key = { it }) { suggestion ->
+                                SuggestionRow(
+                                    suggestion = suggestion,
+                                    onClick = {
+                                        query = suggestion
+                                        hasSearched = true
+                                        onSearchCommitted(suggestion)
                                     }
                                 )
                             }
                         }
-                        items(items = recentSearches, key = { it }) { recent ->
-                            RecentSearchRow(
-                                query = recent,
-                                onClick = {
-                                    query = recent
-                                    hasSearched = true
-                                    onSearchCommitted(recent)
-                                },
-                                onDelete = { removeRecentSearch(recent) }
-                            )
-                        }
                     }
-                }
 
-                !hasSearched && showSuggestions -> {
-                    LazyColumn(modifier = Modifier.fillMaxSize()) {
-                        item(key = "suggest_title") {
+                    "pre_error" -> {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text(
-                                text = stringResource(R.string.search_suggestions),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
-                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-                            )
-                        }
-                        items(items = suggestions, key = { it }) { suggestion ->
-                            SuggestionRow(
-                                suggestion = suggestion,
-                                onClick = {
-                                    query = suggestion
-                                    hasSearched = true
-                                    onSearchCommitted(suggestion)
-                                }
+                                text = error.orEmpty(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                             )
                         }
                     }
-                }
 
-                !hasSearched && error != null -> {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = error.orEmpty(),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                        )
-                    }
-                }
-
-                hasSearched && allResults.isEmpty() && error != null -> {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = error.orEmpty(),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                        )
-                    }
-                }
-
-                hasSearched && allResults.isEmpty() -> {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                painter = painterResource(R.drawable.search_off),
-                                contentDescription = null,
-                                modifier = Modifier.size(56.dp),
-                                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
+                    "results_error" -> {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text(
-                                text = stringResource(R.string.no_results),
+                                text = error.orEmpty(),
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                             )
                         }
                     }
-                }
 
-                else -> {
-                    val visibleResults = filterResults(allResults, activeFilter)
-                    val grouped = remember(visibleResults, activeFilter) {
-                        groupResults(visibleResults, activeFilter)
-                    }
-                    // YouTube-style grid: videos render as cards like the Videos feed,
-                    // everything else (hero, channels, playlists) spans the full width.
-                    val configuration = LocalConfiguration.current
-                    val gridColumns = when {
-                        configuration.screenWidthDp >= 550 -> 3
-                        else -> 2
-                    }
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(gridColumns),
-                        state = lazyGridState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    ) {
-                        grouped.forEachIndexed { sectionIndex, section ->
-                            val isHero = section.titleRes == R.string.search_section_top_result
-                            if (!isHero) {
-                                item(
-                                    key = "section_${sectionIndex}_${section.titleRes}",
-                                    span = { GridItemSpan(maxLineSpan) },
-                                ) {
-                                    SearchSectionHeader(titleRes = section.titleRes)
-                                }
-                            }
-                            section.items.forEachIndexed { index, result ->
-                                val isGridVideo = result is YouTubeSearchResultItem.Video && !isHero && gridView
-                                val isListVideo = result is YouTubeSearchResultItem.Video && !isHero && !gridView
-                                item(
-                                    key = "s${sectionIndex}:" + result.key() + (if (isHero) "_${index}" else ""),
-                                    span = {
-                                        if (isGridVideo) GridItemSpan(1)
-                                        else if (isListVideo) GridItemSpan(maxLineSpan)
-                                        else GridItemSpan(maxLineSpan)
-                                    },
-                                ) {
-                                    SearchResultRow(
-                                        result = result,
-                                        isHero = isHero,
-                                        isNowPlaying = isCurrentVideoPlaying(
-                                            (result as? YouTubeSearchResultItem.Video)?.video?.videoId
-                                        ),
-                                        gridView = gridView,
-                                        onVideoClick = { video ->
-                                            VideoPlaybackManager.playWithDetails(
-                                                context = context,
-                                                videoId = video.videoId,
-                                                title = video.title,
-                                                channelName = video.channelName,
-                                                channelId = video.channelId,
-                                                description = video.description,
-                                                viewCountText = video.viewCountText,
-                                                publishedTimeText = video.publishedTimeText,
-                                                thumbnails = video.thumbnails,
-                                                channels = video.channels,
-                                            )
-                                        },
-                                         onChannelClick = { channelId ->
-                                             navController.navigate("youtube_channel/$channelId?ts=${System.currentTimeMillis()}")
-                                         },
-                                        onPlaylistClick = { playlistId ->
-                                            navController.navigate("youtube_browse/$playlistId")
-                                        }
+                    "empty" -> {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 24.dp),
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.search_off),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(56.dp),
+                                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
+                                )
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Text(
+                                    text = stringResource(R.string.no_results),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = stringResource(R.string.search_empty_hint),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
+                                )
+                                // Recent searches as one-tap chips: the fastest way out of
+                                // a search that found nothing.
+                                if (recentSearches.isNotEmpty()) {
+                                    Spacer(modifier = Modifier.height(18.dp))
+                                    Text(
+                                        text = stringResource(R.string.search_try_recent),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                                     )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    ) {
+                                        recentSearches.take(8).forEach { recent ->
+                                            Surface(
+                                                onClick = {
+                                                    query = recent
+                                                    hasSearched = true
+                                                    onSearchCommitted(recent)
+                                                },
+                                                shape = RoundedCornerShape(50),
+                                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                modifier = Modifier.height(34.dp),
+                                            ) {
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier.padding(horizontal = 14.dp),
+                                                ) {
+                                                    Text(
+                                                        text = recent,
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 1,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
+                    }
 
-                        if (isLoadingMore) {
-                            item(
-                                key = "loading_more",
-                                span = { GridItemSpan(maxLineSpan) },
-                            ) {
-                                Box(
-                                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                                    contentAlignment = Alignment.Center
+                    "results" -> {
+                        val visibleResults = filterResults(allResults, activeFilter)
+                        val grouped = remember(visibleResults, activeFilter) {
+                            groupResults(visibleResults, activeFilter)
+                        }
+                        // YouTube-style grid: videos render as cards like the Videos feed,
+                        // everything else (hero, channels, playlists) spans the full width.
+                        val configuration = LocalConfiguration.current
+                        val gridColumns = when {
+                            configuration.screenWidthDp >= 550 -> 3
+                            else -> 2
+                        }
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(gridColumns),
+                            state = lazyGridState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            grouped.forEachIndexed { sectionIndex, section ->
+                                val isHero = section.titleRes == R.string.search_section_top_result
+                                if (!isHero) {
+                                    item(
+                                        key = "section_${sectionIndex}_${section.titleRes}",
+                                        span = { GridItemSpan(maxLineSpan) },
+                                    ) {
+                                        SearchSectionHeader(titleRes = section.titleRes)
+                                    }
+                                }
+                                section.items.forEachIndexed { index, result ->
+                                    val isGridVideo = result is YouTubeSearchResultItem.Video && !isHero && gridView
+                                    val isListVideo = result is YouTubeSearchResultItem.Video && !isHero && !gridView
+                                    item(
+                                        key = "s${sectionIndex}:" + result.key() + (if (isHero) "_${index}" else ""),
+                                        span = {
+                                            if (isGridVideo) GridItemSpan(1)
+                                            else if (isListVideo) GridItemSpan(maxLineSpan)
+                                            else GridItemSpan(maxLineSpan)
+                                        },
+                                    ) {
+                                        SearchResultRow(
+                                            result = result,
+                                            isHero = isHero,
+                                            isNowPlaying = isCurrentVideoPlaying(
+                                                (result as? YouTubeSearchResultItem.Video)?.video?.videoId
+                                            ),
+                                            gridView = gridView,
+                                            onVideoClick = { video ->
+                                                VideoPlaybackManager.playWithDetails(
+                                                    context = context,
+                                                    videoId = video.videoId,
+                                                    title = video.title,
+                                                    channelName = video.channelName,
+                                                    channelId = video.channelId,
+                                                    description = video.description,
+                                                    viewCountText = video.viewCountText,
+                                                    publishedTimeText = video.publishedTimeText,
+                                                    thumbnails = video.thumbnails,
+                                                    channels = video.channels,
+                                                )
+                                            },
+                                             onChannelClick = { channelId ->
+                                                 navController.navigate("youtube_channel/$channelId?ts=${System.currentTimeMillis()}")
+                                             },
+                                            onPlaylistClick = { playlistId ->
+                                                navController.navigate("youtube_browse/$playlistId")
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (isLoadingMore) {
+                                item(
+                                    key = "loading_more",
+                                    span = { GridItemSpan(maxLineSpan) },
                                 ) {
-                                    CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                                    Box(
+                                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                                    }
                                 }
                             }
                         }
@@ -696,7 +779,15 @@ private fun SearchFilterBar(
     onDurationSelect: (SearchDuration) -> Unit,
     onTimeFrameSelect: (SearchTimeFrame) -> Unit,
     onSortSelect: (SearchSortBy) -> Unit,
+    onReset: () -> Unit,
 ) {
+    val activeCount = listOf(
+        activeFilter != SearchFilter.All,
+        activeDuration != SearchDuration.AnyDuration,
+        activeTimeFrame != SearchTimeFrame.AnyTime,
+        activeSort != SearchSortBy.Relevance,
+    ).count { it }
+    val clearFiltersLabel = stringResource(R.string.search_clear_filters)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -704,6 +795,39 @@ private fun SearchFilterBar(
             .padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        // One tap clears every filter. Shown only when at least one is on, with
+        // the count so the row says why the results look narrowed.
+        if (activeCount > 0) {
+            Surface(
+                onClick = onReset,
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                modifier = Modifier
+                    .height(34.dp)
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = clearFiltersLabel
+                    },
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.padding(start = 12.dp, end = 8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.search_active_filters, activeCount),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                    Icon(
+                        painter = painterResource(R.drawable.close),
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
+            }
+        }
         FilterDropdown(
             label = stringResource(activeFilter.labelRes),
             selected = activeFilter != SearchFilter.All,
@@ -1137,6 +1261,7 @@ private fun SearchHeroVideoCard(
 ) {
     var showChannelPicker by remember { mutableStateOf(false) }
     val channels = rememberVideoChannels(video.videoId, video.channels, video.channelName)
+    val menuState = LocalMenuState.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1221,6 +1346,36 @@ private fun SearchHeroVideoCard(
                         color = Color.White,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+            // The top result had no menu of its own. Every smaller card has one, so
+            // this was the one place a video could not be saved or queued without
+            // opening it first.
+            Surface(
+                onClick = {
+                    menuState.show {
+                        YouTubeVideoMenu(
+                            video = video,
+                            channels = channels,
+                            onChannelClick = onChannelClick,
+                            onDismiss = menuState::dismiss,
+                        )
+                    }
+                },
+                shape = CircleShape,
+                color = Color.Black.copy(alpha = 0.42f),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp)
+                    .size(34.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(R.drawable.more_vert),
+                        contentDescription = stringResource(R.string.more_options),
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }
