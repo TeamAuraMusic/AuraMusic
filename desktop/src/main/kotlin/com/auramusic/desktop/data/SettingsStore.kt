@@ -16,6 +16,7 @@ data class StoredSettings(
     val hideVideoSongs: Boolean = false,
     val chartsCountry: String = "US",
     val equalizerEnabled: Boolean = false,
+    val liquidGlass: Boolean = false,
     val equalizerBands: List<Float> = List(EQUALIZER_BAND_COUNT) { 0f },
 ) {
     fun toSettings() = AppSettings(

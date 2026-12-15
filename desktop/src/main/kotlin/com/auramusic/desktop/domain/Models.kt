@@ -85,6 +85,7 @@ data class AppSettings(
     /** Country code for the Top 100 chart tab. */
     val chartsCountry: String   = "US",
     val equalizerEnabled: Boolean = false,
+    val liquidGlass: Boolean = false,
     val equalizerBands: List<Float> = List(10) { 0f },
     /** Global UI zoom, 0.8–1.2. Smaller values fit more on small laptop screens. */
     val uiScale: Float = 1f,
