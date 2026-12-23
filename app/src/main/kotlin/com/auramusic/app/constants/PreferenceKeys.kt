@@ -322,6 +322,20 @@ val TvAutoPlayOnBootKey = booleanPreferencesKey("tvAutoPlayOnBoot")
 val TvScreenSaverTimeoutKey = intPreferencesKey("tvScreenSaverTimeout")
 val TvAudioOutputKey = stringPreferencesKey("tvAudioOutput")
 
+/**
+ * Whether the TV app keeps music playing when the listener leaves it, either
+ * with Home or with "Keep playing" in the exit dialog. Defaults to on, which
+ * is how TV playback has always behaved.
+ */
+val TvBackgroundPlaybackKey = booleanPreferencesKey("tvBackgroundPlayback")
+
+/**
+ * Whether Back on the TV Home screen opens the exit confirmation dialog.
+ * Defaults to on; when off, Back leaves directly and stops playback first if
+ * [TvBackgroundPlaybackKey] is off.
+ */
+val TvConfirmOnExitKey = booleanPreferencesKey("tvConfirmOnExit")
+
 val LastFMSessionKey = stringPreferencesKey("lastfmSession")
 val LastFMUsernameKey = stringPreferencesKey("lastfmUsername")
 val EnableLastFMScrobblingKey = booleanPreferencesKey("lastfmScrobblingEnable")

@@ -30,6 +30,7 @@ import androidx.lifecycle.lifecycleScope
  import com.auramusic.app.LocalDatabase
  import com.auramusic.app.LocalPlayerConnection
 import com.auramusic.app.constants.DarkModeKey
+import com.auramusic.app.constants.TvBackgroundPlaybackKey
 import com.auramusic.app.constants.DynamicThemeKey
 import com.auramusic.app.constants.FontBoldnessKey
 import com.auramusic.app.constants.FontScaleKey
@@ -67,6 +68,8 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
@@ -133,6 +136,9 @@ class TvMainActivity : ComponentActivity() {
     private val playerConnectionFlow = MutableStateFlow<PlayerConnection?>(null)
     private var serviceBound = false
     private var handledMediaId: String? = null
+    // Mirrors TvBackgroundPlaybackKey so onStop can decide synchronously
+    // whether leaving the screen should pause the player.
+    private var backgroundPlaybackEnabled = true
 
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -189,6 +195,13 @@ class TvMainActivity : ComponentActivity() {
         // Initialize sync on TV launch
         lifecycleScope.launch {
             syncUtils.tryAutoSync()
+        }
+
+        lifecycleScope.launch {
+            dataStore.data
+                .map { it[TvBackgroundPlaybackKey] ?: true }
+                .distinctUntilChanged()
+                .collect { backgroundPlaybackEnabled = it }
         }
         
           setContent {
@@ -298,6 +311,11 @@ class TvMainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        if (!backgroundPlaybackEnabled && !isChangingConfigurations) {
+            // Background playback is off: leaving the TV app silences the
+            // player instead of letting the service keep playing behind other apps.
+            playerConnectionFlow.value?.player?.pause()
+        }
     }
 
     private fun disposePlayerConnection() {
