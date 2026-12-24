@@ -160,6 +160,8 @@ import com.auramusic.innertube.YouTube.SearchFilter.Companion.FILTER_SONG
 import com.auramusic.innertube.YouTube.SearchFilter.Companion.FILTER_VIDEO
 import com.auramusic.innertube.pages.HomePage
 import com.auramusic.app.constants.DarkModeKey
+import com.auramusic.app.constants.TvBackgroundPlaybackKey
+import com.auramusic.app.constants.TvConfirmOnExitKey
 import com.auramusic.app.ui.screens.settings.DarkMode
 import com.auramusic.app.ui.screens.settings.AppFont
 import com.auramusic.app.constants.CheckForUpdatesKey
@@ -275,12 +277,28 @@ enum class TvSection(val label: String) {
     // When the player screen is fullscreen the top bar is hidden entirely so
     // video/lyrics reach every edge of the display.
     var playerFullscreen by remember { mutableStateOf(false) }
+    val (backgroundPlayback, _) = rememberPreference(TvBackgroundPlaybackKey, true)
+    val (confirmOnExit, _) = rememberPreference(TvConfirmOnExitKey, true)
 
     // TV has no notification shade worth relying on, so an available release is
     // surfaced as a dialog when the app starts instead of a notification.
     val (checkForUpdates, _) = rememberPreference(CheckForUpdatesKey, true)
     var availableUpdate by remember { mutableStateOf<ReleaseInfo?>(null) }
     var showUpdateDialog by remember { mutableStateOf(false) }
+
+    val view = LocalView.current
+    val leaveKeepingPlayback: () -> Unit = {
+        showExitDialog = false
+        (view.context as? android.app.Activity)?.moveTaskToBack(true)
+    }
+    val stopPlaybackAndExit: () -> Unit = {
+        showExitDialog = false
+        playerConnection?.player?.let { player ->
+            player.stop()
+            player.clearMediaItems()
+        }
+        (view.context as? android.app.Activity)?.finish()
+    }
 
       // Handle remote back button: go back in navigator, or show exit dialog
       // Only handle back when no overlay/dialog is showing to avoid conflicts
@@ -293,12 +311,16 @@ enum class TvSection(val label: String) {
               nav.popBack()
           } else if (sectionState.value != TvSection.HOME) {
               sectionState.value = TvSection.HOME
+          } else if (!confirmOnExit) {
+              if (backgroundPlayback) {
+                  leaveKeepingPlayback()
+              } else {
+                  stopPlaybackAndExit()
+              }
           } else {
               showExitDialog = true
           }
       }
-
-     val view = LocalView.current
 
       // Exit confirmation dialog
       if (showExitDialog) {
@@ -307,22 +329,29 @@ enum class TvSection(val label: String) {
           androidx.compose.material3.AlertDialog(
               onDismissRequest = { showExitDialog = false },
               title = { Text("Exit AuraMusic?", fontWeight = FontWeight.Bold) },
-              text = { Text("Keep music playing and control it from the Google TV quick menu, or stop playback and exit.") },
+              text = {
+                  Text(
+                      if (backgroundPlayback) {
+                          "Keep music playing and control it from the Google TV quick menu, or stop playback and exit."
+                      } else {
+                          "Leaving AuraMusic will stop playback."
+                      },
+                  )
+              },
                confirmButton = {
-                   Button(
-                       onClick = {
-                           showExitDialog = false
-                           (view.context as? android.app.Activity)?.moveTaskToBack(true)
-                       },
-                       modifier = Modifier
-                           .onFocusChanged { exitButtonFocused = it.isFocused }
-                           .border(
-                               width = if (exitButtonFocused) 3.dp else 0.dp,
-                               color = if (exitButtonFocused) MaterialTheme.colorScheme.primary else Color.Transparent,
-                               shape = RoundedCornerShape(8.dp),
-                           ),
-                   ) {
-                       Text("Keep playing")
+                   if (backgroundPlayback) {
+                       Button(
+                           onClick = leaveKeepingPlayback,
+                           modifier = Modifier
+                               .onFocusChanged { exitButtonFocused = it.isFocused }
+                               .border(
+                                   width = if (exitButtonFocused) 3.dp else 0.dp,
+                                   color = if (exitButtonFocused) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                   shape = RoundedCornerShape(8.dp),
+                               ),
+                       ) {
+                           Text("Keep playing")
+                       }
                    }
                },
               dismissButton = {
@@ -344,14 +373,7 @@ enum class TvSection(val label: String) {
                       Text("Stay")
                   }
                    Button(
-                       onClick = {
-                           showExitDialog = false
-                           playerConnection?.player?.let { player ->
-                               player.stop()
-                               player.clearMediaItems()
-                           }
-                           (view.context as? android.app.Activity)?.finish()
-                       },
+                       onClick = stopPlaybackAndExit,
                    ) {
                        Text("Stop & exit")
                    }

@@ -1278,6 +1278,14 @@ fun TvPlaybackSettingsScreen(
         // change what viewers who never open it see.
         defaultValue = true,
     )
+    val (backgroundPlayback, onBackgroundPlaybackChange) = rememberPreference(
+        com.auramusic.app.constants.TvBackgroundPlaybackKey,
+        defaultValue = true,
+    )
+    val (confirmOnExit, onConfirmOnExitChange) = rememberPreference(
+        com.auramusic.app.constants.TvConfirmOnExitKey,
+        defaultValue = true,
+    )
 
     val firstFocus = focusRequester ?: remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { firstFocus.requestFocus() } }
@@ -1485,6 +1493,36 @@ fun TvPlaybackSettingsScreen(
                 checked = seekExtraSeconds,
                 onCheckedChange = onSeekExtraSecondsChange,
                 icon = Icons.Filled.FastForward,
+            )
+        }
+
+        item {
+            Text(
+                text = "WHEN LEAVING THE APP",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 8.dp).padding(top = 12.dp, bottom = 4.dp),
+            )
+        }
+
+        item {
+            TvContentToggleRow(
+                title = "Background playback",
+                subtitle = "Keep music playing after leaving the app",
+                checked = backgroundPlayback,
+                onCheckedChange = onBackgroundPlaybackChange,
+                icon = Icons.Filled.PlayArrow,
+            )
+        }
+
+        item {
+            TvContentToggleRow(
+                title = "Confirm before exiting",
+                subtitle = "Ask what to do when leaving from the Home screen",
+                checked = confirmOnExit,
+                onCheckedChange = onConfirmOnExitChange,
+                icon = Icons.Filled.Tune,
             )
         }
 
